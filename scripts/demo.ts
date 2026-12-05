@@ -319,9 +319,13 @@ async function main(): Promise<void> {
     console.log("    expected only if these wallets were used elsewhere (e.g. the web app) during the run");
   }
 
+  const onDevnet = config.cluster === "devnet";
   const proof = [
-    `# Devnet proof — demo run ${new Date().toISOString()}`,
+    `# ${onDevnet ? "Devnet proof" : `Demo run on ${config.cluster} (not devnet)`} — ${new Date().toISOString()}`,
     "",
+    ...(onDevnet
+      ? []
+      : [`These links only open while the validator at ${config.rpcUrl} is running on this machine.`, ""]),
     `- Program: ${explorerAddress(programId.toBase58(), config.cluster)}`,
     `- Campaign: ${explorerAddress(campaign.toBase58(), config.cluster)}`,
     `- Vault: ${explorerAddress(finalState.vault, config.cluster)}`,
@@ -334,9 +338,13 @@ async function main(): Promise<void> {
     ),
     "",
   ].join("\n");
-  const proofFile = path.join(config.root, "demo-proof.md");
-  fs.writeFileSync(proofFile, proof);
-  console.log(`\nWrote ${records.length} transaction links to demo-proof.md — paste the ones you want into the README's "Devnet proof" section.`);
+  const proofName = onDevnet ? "demo-proof.md" : `demo-proof.${config.cluster}.md`;
+  fs.writeFileSync(path.join(config.root, proofName), proof);
+  console.log(
+    onDevnet
+      ? `\nWrote ${records.length} transaction links to ${proofName} — paste the ones you want into the README's "Devnet proof" section.`
+      : `\nWrote ${records.length} transaction links to ${proofName}. They are ${config.cluster} links, not devnet proof.`,
+  );
 }
 
 main().catch((cause) => {

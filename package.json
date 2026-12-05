@@ -13,6 +13,9 @@
   "scripts": {
     "setup:devnet": "tsx scripts/setup-devnet.ts",
     "demo": "tsx scripts/demo.ts",
+    "localnet:setup": "tsx scripts/with-env.ts .env.localnet.local -- npm run setup:devnet",
+    "localnet:demo": "tsx scripts/with-env.ts .env.localnet.local -- npm run demo",
+    "localnet:dev": "tsx scripts/with-env.ts .env.localnet.local -- npm run dev",
     "idl:sync": "tsx scripts/sync-idl.ts",
     "selfcheck": "tsx scripts/selfcheck.ts",
     "test": "anchor test",

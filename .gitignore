@@ -35,3 +35,6 @@ app/.next-preview/
 
 # Connector data (tracked links, clicks, conversions, postback secret)
 .data/
+
+# Demo run links from a local validator (only valid on the machine that produced them)
+demo-proof.*.md

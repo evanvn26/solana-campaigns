@@ -36,7 +36,7 @@ import {
 } from "@solana/web3.js";
 
 import { getTokenBalance } from "../app/src/lib/unchased/client";
-import { ROLES, loadConfig, loadKeypair } from "../app/src/lib/unchased/config";
+import { ROLES, loadConfig, loadKeypair, parseEnv } from "../app/src/lib/unchased/config";
 import { explorerAddress, explorerTx, formatUnits } from "../app/src/lib/unchased/format";
 import type { RoleName } from "../app/src/lib/unchased/types";
 
@@ -44,10 +44,15 @@ const TOKEN_DECIMALS = 6;
 
 /** SOL each role should hold: the brand pays rent for campaigns and vaults, so it gets more. */
 const SOL_TARGET: Record<RoleName, number> = { brand: 0.5, creator: 0.2, arbiter: 0.2 };
+/** SOL each role gets on a local validator, where it is free. */
+const LOCALNET_SOL = 10;
 /** Top up only when a wallet falls below this fraction of its target. */
 const SOL_MIN_FRACTION = 0.5;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Cluster name for Explorer links; set from the config in main(). */
+let cluster = "devnet";
 
 function loadOrCreateKeypair(file: string, label: string): Keypair {
   if (fs.existsSync(file)) {
@@ -91,7 +96,7 @@ async function airdropWithRetry(connection: Connection, to: PublicKey, sol: numb
       const signature = await connection.requestAirdrop(to, Math.round(sol * LAMPORTS_PER_SOL));
       const latest = await connection.getLatestBlockhash("confirmed");
       await connection.confirmTransaction({ signature, ...latest }, "confirmed");
-      console.log(`  Airdropped ${sol} SOL -> ${explorerTx(signature)}`);
+      console.log(`  Airdropped ${sol} SOL -> ${explorerTx(signature, cluster)}`);
       return "ok";
     } catch (cause) {
       const message = (cause as Error).message ?? String(cause);
@@ -146,6 +151,18 @@ async function fundWithSol(
     balances[role] < SOL_TARGET[role] * SOL_MIN_FRACTION ? SOL_TARGET[role] - balances[role] : 0;
   const needed = ROLES.reduce((sum, role) => sum + shortfall(role), 0);
 
+  if (cluster === "localnet") {
+    // A local validator hands out SOL freely: give each role plenty, directly.
+    for (const role of ROLES) {
+      if (balances[role] >= LOCALNET_SOL / 2) continue;
+      const outcome = await airdropWithRetry(connection, roles[role].publicKey, LOCALNET_SOL);
+      if (outcome !== "ok") {
+        throw new Error(`Could not airdrop on the local validator at ${connection.rpcEndpoint}. Is it running?`);
+      }
+    }
+    return;
+  }
+
   if (needed === 0) {
     console.log("  All role wallets already have enough SOL.");
     return;
@@ -170,7 +187,7 @@ async function fundWithSol(
     const totalTarget = ROLES.reduce((sum, role) => sum + SOL_TARGET[role], 0);
     const brandNeeds = totalTarget + 0.05 - balances.brand;
     if (brandNeeds > 0) {
-      console.log(`  Requesting a devnet airdrop for the brand wallet (${roles.brand.publicKey.toBase58()})…`);
+      console.log(`  Requesting an airdrop for the brand wallet (${roles.brand.publicKey.toBase58()})…`);
       const outcome = await airdropWithRetry(connection, roles.brand.publicKey, Math.min(2, Math.ceil(brandNeeds)));
       if (outcome !== "ok") {
         printFundingHelp(roles.brand.publicKey, outcome);
@@ -198,8 +215,19 @@ async function fundWithSol(
   }
   if (tx.instructions.length > 0) {
     const signature = await sendAndConfirmTransaction(connection, tx, [funder], { commitment: "confirmed" });
-    console.log(`  SOL transfers -> ${explorerTx(signature)}`);
+    console.log(`  SOL transfers -> ${explorerTx(signature, cluster)}`);
   }
+}
+
+/**
+ * The env file setup reads its starting point from and writes its results to:
+ * .env.local by default, or the file named by UNCHASED_ENV_FILE (set by scripts/with-env.ts)
+ * when working against another cluster. Devnet settings are never overwritten by a localnet run.
+ */
+function targetEnvFile(root: string): string {
+  const override = process.env.UNCHASED_ENV_FILE;
+  if (!override) return path.join(root, ".env.local");
+  return path.isAbsolute(override) ? override : path.join(root, override);
 }
 
 function writeEnvLocal(root: string, existing: Record<string, string>, updates: Record<string, string>): void {
@@ -221,12 +249,13 @@ function writeEnvLocal(root: string, existing: Record<string, string>, updates: 
   ];
   const lines = [
     "# Written by scripts/setup-devnet.ts. Gitignored. Contains addresses and paths only — no secrets.",
+    ...(process.env.UNCHASED_ENV_FILE ? ["# Use it with: npx tsx scripts/with-env.ts <this file> -- <command>"] : []),
     ...ordered.map((key) => `${key}=${merged[key] ?? ""}`),
     ...Object.keys(merged)
       .filter((key) => !ordered.includes(key))
       .map((key) => `${key}=${merged[key]}`),
   ];
-  fs.writeFileSync(path.join(root, ".env.local"), `${lines.join("\n")}\n`);
+  fs.writeFileSync(targetEnvFile(root), `${lines.join("\n")}\n`);
 }
 
 async function main(): Promise<void> {
@@ -234,8 +263,21 @@ async function main(): Promise<void> {
   if (config.cluster === "mainnet-beta" || /mainnet/.test(config.rpcUrl)) {
     throw new Error("Refusing to run setup against mainnet. This project is devnet-only.");
   }
+  cluster = config.cluster;
   const connection = new Connection(config.rpcUrl, "confirmed");
-  console.log(`Cluster: ${config.cluster} (${config.rpcUrl})\n`);
+  const envFile = targetEnvFile(config.root);
+  const envFileLabel = path.relative(config.root, envFile) || envFile;
+  console.log(`Cluster: ${config.cluster} (${config.rpcUrl})`);
+  console.log(`Env file: ${envFileLabel}\n`);
+
+  // A mint belongs to one cluster. When working from a separate env file, take MINT from that
+  // file only, so a devnet mint recorded in .env.local is never used on another cluster.
+  const targetEnv = fs.existsSync(envFile) ? parseEnv(fs.readFileSync(envFile, "utf8")) : {};
+  const startingMint = process.env.UNCHASED_ENV_FILE
+    ? targetEnv.MINT
+      ? new PublicKey(targetEnv.MINT)
+      : null
+    : config.mint;
 
   console.log("1. Role keypairs (keys/ is gitignored):");
   const roles = {} as Record<RoleName, Keypair>;
@@ -248,7 +290,7 @@ async function main(): Promise<void> {
     RPC_URL: config.rpcUrl,
     CLUSTER: config.cluster,
     PROGRAM_ID: config.env.PROGRAM_ID ?? "",
-    MINT: config.env.MINT ?? "",
+    MINT: startingMint?.toBase58() ?? "",
     TOKEN_SYMBOL: config.env.TOKEN_SYMBOL || "tUSDG",
     TOKEN_DECIMALS: config.env.TOKEN_DECIMALS || String(TOKEN_DECIMALS),
     BRAND_KEYPAIR: config.env.BRAND_KEYPAIR || "keys/brand-keypair.json",
@@ -265,7 +307,7 @@ async function main(): Promise<void> {
   await fundWithSol(connection, roles, findDeployer(config.deployerKeyPath));
 
   console.log("\n3. Token mint:");
-  let mint = config.mint;
+  let mint = startingMint;
   let decimals = TOKEN_DECIMALS;
   let tokenProgram = TOKEN_PROGRAM_ID;
   let mintAuthority: PublicKey | null = null;
@@ -325,14 +367,14 @@ async function main(): Promise<void> {
     );
   }
 
-  console.log("\n5. Wrote .env.local");
+  console.log(`\n5. Wrote ${envFileLabel}`);
   console.log("\nDone. Addresses:");
   for (const role of ROLES) {
     console.log(`  ${role.padEnd(8)} ${explorerAddress(roles[role].publicKey.toBase58(), config.cluster)}`);
   }
   console.log(`  mint     ${explorerAddress(mint.toBase58(), config.cluster)}`);
   if (!baseEnv.PROGRAM_ID) {
-    console.log("\nNext: deploy the program (see BUILD.md) and set PROGRAM_ID in .env.local.");
+    console.log(`\nNext: deploy the program (see BUILD.md) and set PROGRAM_ID in ${envFileLabel}.`);
   } else {
     console.log("\nNext: `npm run demo` for the CLI walkthrough, or `npm run dev` for the web app.");
   }

@@ -71,7 +71,43 @@ npm run demo             # full walkthrough from the CLI (~3 minutes)
 npm run dev              # web app at http://localhost:3000
 ```
 
+## Running the demo locally
+
+Devnet's RPC faucet is closed and the web faucet's limit was used up on the day, so there was no
+SOL to deploy with. A local validator has unlimited SOL and loads the compiled program at
+genesis, so the whole product runs with real transactions and no deployment. The binary it loads
+(`tests-svm/fixtures/unchased.so`) is the same one that passes the 38-check suite.
+
+**1. Start the validator** (WSL, Linux or macOS; needs the Solana CLI — see BUILD.md):
+
+```bash
+solana-test-validator --reset \
+  --bpf-program MNC1Yztbeqqih6ytiKqqcYQnLqMbh3GSFS37659dhoE tests-svm/fixtures/unchased.so
+```
+
+Leave it running. From Windows, `http://127.0.0.1:8899` reaches a validator inside WSL.
+
+**2. Point the scripts and the app at it** (any shell, including PowerShell):
+
+```bash
+cp env.localnet.example .env.localnet.local
+npm run localnet:setup     # 10 SOL per role, tUSDG mint, 10,000 to the brand
+npm run localnet:demo      # the full CLI walkthrough: 33 transactions
+npm run localnet:dev       # the web app on http://localhost:3000
+```
+
+These go through `scripts/with-env.ts`, which layers `.env.localnet.local` over `.env.local`.
+Devnet settings are never changed, and setup writes the local mint to the localnet file only.
+
+Explorer links use `?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899`, so the real Solana
+Explorer reads the local validator. They only open on this machine while the validator runs, and
+your browser may ask for permission to let explorer.solana.com reach the local network.
+
 ## Devnet proof
+
+_Nothing has been deployed to devnet yet, so the links below are placeholders. Deploying needs about
+6 devnet SOL, and on the day the RPC faucet was closed and the web faucet's limit was used up. The
+same flow has been run end to end on a local validator instead (see "Running the demo locally")._
 
 _Fill these in after running `npm run demo` — it writes every link to `demo-proof.md`._
 
@@ -220,6 +256,12 @@ Being straight about where this stands:
 - The committed IDL (`app/src/lib/unchased/idl/unchased.json`) is hand-written in the Anchor 0.30+
   format. It was compared against the IDL Playground generated from the same source: instructions,
   account order and flags, argument and account types, and all 27 error codes match.
+
+- **Run end to end on a local validator** (the same binary, real RPC, real transactions):
+  `scripts/setup-devnet.ts`; `scripts/demo.ts`, all 33 steps, each success and each expected
+  rejection; and the web app clicked through as brand, creator and arbiter, including the
+  connectors flow (tracked link → signup on the brand site → postback → auto-filed claim →
+  waiting → release → dispute → arbiter approval).
 
 **Not yet verified — nothing has executed on devnet**
 - The program has **not been deployed** (waiting on devnet SOL), so nothing has run on a real
