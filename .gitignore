@@ -1,0 +1,26 @@
+# Dependencies & builds
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+*.log
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*-keypair.json
+id.json
+*.pem
+
+# Solana / Anchor
+target/
+.anchor/
+test-ledger/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
