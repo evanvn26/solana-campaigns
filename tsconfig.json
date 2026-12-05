@@ -3,13 +3,24 @@
     "target": "es2020",
     "module": "commonjs",
     "moduleResolution": "node",
-    "lib": ["es2020"],
-    "types": ["mocha", "chai", "node"],
+    "lib": [
+      "es2020"
+    ],
+    "types": [
+      "mocha",
+      "chai",
+      "node"
+    ],
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["scripts/**/*.ts", "tests/**/*.ts", "app/src/lib/unchased/**/*.ts"]
+  "include": [
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "tests-svm/**/*.ts",
+    "app/src/lib/unchased/**/*.ts"
+  ]
 }

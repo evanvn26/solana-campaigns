@@ -22,7 +22,7 @@ use anchor_spl::{
     token_interface::{self, Mint, TokenAccount, TokenInterface, TransferChecked},
 };
 
-declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+declare_id!("MNC1Yztbeqqih6ytiKqqcYQnLqMbh3GSFS37659dhoE");
 
 /// Maximum number of terms a campaign can hold.
 pub const MAX_TERMS: usize = 4;

@@ -48,6 +48,7 @@ paid — twice.
 |---|---|
 | `programs/unchased/src/lib.rs` | The Anchor program (one file, so it can be pasted into Solana Playground) |
 | `tests/unchased.ts` | Anchor tests: happy path for all three term types and every invariant |
+| `tests-svm/unchased.svm.ts` | The same cases run against the compiled program in an in-process runtime — no toolchain, no SOL |
 | `scripts/setup-devnet.ts` | Creates role wallets, funds them, creates the tUSDG test mint, writes `.env.local` |
 | `scripts/demo.ts` | CLI walkthrough of the happy path and failure cases, with Explorer links |
 | `scripts/selfcheck.ts` | Offline check that the IDL and the TypeScript client agree |
@@ -90,7 +91,8 @@ refuse *on purpose* (after simulation has told us why), so the failure is record
 
 ## Invariants
 
-Each is enforced with an explicit program error and covered in `tests/unchased.ts`.
+Each is enforced with an explicit program error and covered in `tests/unchased.ts` and
+`tests-svm/unchased.svm.ts`.
 
 | Invariant | Enforced by | Error |
 |---|---|---|
@@ -144,20 +146,28 @@ Being straight about where this stands:
 - `npm run selfcheck`: the committed IDL loads in Anchor's client; every instruction encodes with the
   right discriminator and account list; account layouts match the sizes allocated in `lib.rs`.
 - `programs/unchased/src/lib.rs` **compiles in Solana Playground** as-is.
+- **The compiled program passes `npm run test:svm`: 38 of 38 checks** (19 cases, each run on SPL
+  Token and on Token-2022). This executes the real binary in an in-process Solana runtime
+  (solana-bankrun) with the real token programs: every invariant in the table above, exact
+  window and deadline boundaries, replay protection, wrong signers, account substitution,
+  overflow, and creation of the creator's token account on first payout. Highest compute use
+  seen is about 80,000 units (`finalize_claim`), well under the 200,000 default.
 - The committed IDL (`app/src/lib/unchased/idl/unchased.json`) is hand-written in the Anchor 0.30+
   format. It was compared against the IDL Playground generated from the same source: instructions,
   account order and flags, argument and account types, and all 27 error codes match.
 
-**Not yet verified — nothing has executed on-chain**
-- The program has **not been deployed**, so no instruction has actually run. Compiling is not the
-  same as behaving correctly: the state machine's behaviour is only as good as the review so far.
-- `tests/unchased.ts` has **not been run** (it needs `anchor test` and a local toolchain).
+**Not yet verified — nothing has executed on devnet**
+- The program has **not been deployed** (waiting on devnet SOL), so nothing has run on a real
+  cluster. The in-process runtime runs the same binary and token programs, but it is not a
+  validator: fees, RPC behaviour and real clock drift are not exercised.
+- `tests/unchased.ts` has **not been run** (it needs `anchor test` and a local toolchain). Its
+  cases are the ones ported to `tests-svm/`, which do pass.
 - The program has not been built with a local Anchor 0.31.1 toolchain (only in Playground, which
   uses an older Anchor).
 - `scripts/demo.ts` and the app's transaction paths have not been run against devnet (they need the
   deployed program).
-- Token-2022 mints (such as real USDG) are supported by design via `token_interface`, but only the
-  classic SPL test mint is exercised by the tests.
+- Token-2022 is exercised with a plain Token-2022 mint only. Real USDG may carry extensions that
+  have not been tried.
 
 **Stubbed / simplified in the base build**
 - The arbiter is a single key named at campaign creation.

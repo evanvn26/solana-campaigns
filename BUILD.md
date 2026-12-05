@@ -8,9 +8,10 @@ Two ways to get the program onto devnet:
 Either way, the scripts and web app only need **Node 20+** and run on Windows, macOS, Linux or WSL.
 
 > **What has been verified so far** (see the README's "Stubbed or unverified" section for detail):
-> the TypeScript side typechecks, the web app builds and renders, `npm run selfcheck` passes, and
-> the Rust program **builds in Solana Playground**. It has **not** been built with a local Anchor
-> 0.31.1 toolchain, and the Anchor tests have **not been run** — nothing on-chain has been executed yet.
+> the TypeScript side typechecks, the web app builds and renders, `npm run selfcheck` passes, the
+> Rust program **builds in Solana Playground**, and that compiled binary **passes all 38 checks of
+> `npm run test:svm`**. It has **not** been deployed, built with a local Anchor 0.31.1 toolchain, or
+> run through `anchor test` — nothing has executed on devnet yet.
 
 ---
 
@@ -22,6 +23,24 @@ npm run selfcheck  # offline: IDL and client agree (no network, no keys)
 ```
 
 `bigint: Failed to load bindings, pure JS will be used` is a harmless warning.
+
+---
+
+## Test the program without a toolchain or SOL
+
+`npm run test:svm` runs the compiled program (`tests-svm/fixtures/unchased.so`, or your own
+`target/deploy/unchased.so` if you have built one) inside an in-process Solana runtime. It needs
+only Node, on **Linux, macOS or WSL** — the runtime has no Windows build.
+
+```bash
+npm install --ignore-scripts
+npm run test:svm      # 38 checks, a few seconds, no network
+```
+
+Use `--ignore-scripts` on Linux: it stops npm compiling an optional native add-on
+(`bigint-buffer`) that is not needed. That is how the suite was run and verified.
+
+The committed binary goes stale when `lib.rs` changes — see `tests-svm/fixtures/README.md`.
 
 ---
 
