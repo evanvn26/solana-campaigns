@@ -14,6 +14,7 @@
     "setup:devnet": "tsx scripts/setup-devnet.ts",
     "demo": "tsx scripts/demo.ts",
     "idl:sync": "tsx scripts/sync-idl.ts",
+    "selfcheck": "tsx scripts/selfcheck.ts",
     "test": "anchor test",
     "dev": "npm run dev --workspace app",
     "build:app": "npm run build --workspace app",

@@ -1,0 +1,181 @@
+// Write-side of the app: builds one instruction, signs it with a demo role keypair
+// held on the server, and sends it. DEMO ONLY — a real deployment would have each
+// party sign in their own wallet.
+
+import { createHash } from "node:crypto";
+
+import { PublicKey, type TransactionInstruction } from "@solana/web3.js";
+
+import {
+  campaignAccounts,
+  challengeClaimIx,
+  closeCampaignIx,
+  createCampaignIx,
+  fetchCampaign,
+  finalizeClaimIx,
+  getChainTime,
+  getTokenProgramId,
+  resolveClaimIx,
+  submitClaimIx,
+} from "@/lib/unchased/client";
+import { ROLES, loadRoleKeypair, requireMint } from "@/lib/unchased/config";
+import { parseInteger } from "@/lib/unchased/format";
+import { sendInstructions } from "@/lib/unchased/send";
+import type { ActionName, RoleName, TermInput, TxResult } from "@/lib/unchased/types";
+
+import { getContext } from "./context";
+
+export interface ActionRequest {
+  action: ActionName;
+  /** Which demo wallet signs. Defaults to the role that is meant to perform the action. */
+  signer?: RoleName;
+  campaign?: string;
+  claim?: string;
+  params?: Record<string, unknown>;
+}
+
+export interface ActionResponse extends TxResult {
+  /** Set by createCampaign: the new campaign's address. */
+  campaign?: string;
+}
+
+const DEFAULT_SIGNER: Record<ActionName, RoleName> = {
+  createCampaign: "brand",
+  submitClaim: "creator",
+  challengeClaim: "brand",
+  resolveClaim: "arbiter",
+  finalizeClaim: "creator", // anyone may finalize
+  closeCampaign: "brand",
+};
+
+/** Thrown for malformed requests (as opposed to transactions the program rejects). */
+export class BadRequest extends Error {}
+
+function requireKey(value: unknown, label: string): PublicKey {
+  if (typeof value !== "string" || !value) throw new BadRequest(`${label} is required`);
+  try {
+    return new PublicKey(value);
+  } catch {
+    throw new BadRequest(`${label} is not a valid address`);
+  }
+}
+
+function requireInt(value: unknown, label: string, min: number, max: number): number {
+  const n = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  if (typeof n !== "number" || !Number.isInteger(n) || n < min || n > max) {
+    throw new BadRequest(`${label} must be a whole number between ${min} and ${max}`);
+  }
+  return n;
+}
+
+function requireU64(value: unknown, label: string): bigint {
+  if (typeof value !== "string" && typeof value !== "number") throw new BadRequest(`${label} is required`);
+  try {
+    return parseInteger(String(value), label);
+  } catch (cause) {
+    throw new BadRequest((cause as Error).message);
+  }
+}
+
+function parseTerms(value: unknown): TermInput[] {
+  if (!Array.isArray(value)) throw new BadRequest("terms must be a list");
+  // Shape only. Business rules (counts, zero amounts, overflow) are the program's job,
+  // so invalid deals reach the chain and come back with the program's own error.
+  return value.map((raw, i): TermInput => {
+    const term = raw as Record<string, unknown>;
+    const field = (name: string) => requireU64(term[name], `Term ${i + 1} ${name}`).toString();
+    switch (term.type) {
+      case "gatedFlat":
+        return { type: "gatedFlat", amount: field("amount") };
+      case "thresholdBonus":
+        return { type: "thresholdBonus", threshold: field("threshold"), amount: field("amount") };
+      case "perUnit":
+        return { type: "perUnit", rate: field("rate"), cap: field("cap") };
+      default:
+        throw new BadRequest(`Term ${i + 1} has an unknown type`);
+    }
+  });
+}
+
+export async function executeAction(request: ActionRequest): Promise<ActionResponse> {
+  const { config, connection, program } = getContext();
+
+  if (!config.demoSigning) {
+    throw new BadRequest('Server-side demo signing is off. Set DEMO_SIGNING=true in .env.local to enable it.');
+  }
+  if (!program) throw new BadRequest("PROGRAM_ID is not set in .env.local — deploy the program first.");
+  if (!(request.action in DEFAULT_SIGNER)) throw new BadRequest(`Unknown action "${request.action}"`);
+
+  const signerRole = request.signer ?? DEFAULT_SIGNER[request.action];
+  if (!ROLES.includes(signerRole)) throw new BadRequest(`Unknown signer "${signerRole}"`);
+  const signer = loadRoleKeypair(config, signerRole);
+
+  const mint = requireMint(config);
+  const tokenProgram = await getTokenProgramId(connection, mint);
+  const params = request.params ?? {};
+
+  let instruction: TransactionInstruction;
+  let createdCampaign: string | undefined;
+
+  if (request.action === "createCampaign") {
+    const deadlineInSecs = requireInt(params.deadlineInSecs, "Deadline", 1, 365 * 24 * 60 * 60);
+    const challengeWindowSecs = requireInt(params.challengeWindowSecs, "Challenge window", 0, 365 * 24 * 60 * 60);
+    const campaignId = params.campaignId === undefined || params.campaignId === "" ? BigInt(Date.now()) : requireU64(params.campaignId, "Campaign ID");
+    const built = await createCampaignIx(program, {
+      brand: signer.publicKey,
+      creator: loadRoleKeypair(config, "creator").publicKey,
+      arbiter: loadRoleKeypair(config, "arbiter").publicKey,
+      mint,
+      tokenProgram,
+      campaignId,
+      terms: parseTerms(params.terms),
+      challengeWindowSecs,
+      // Deadlines are measured on the cluster's clock, not this machine's.
+      deadline: (await getChainTime(connection)) + deadlineInSecs,
+    });
+    instruction = built.ix;
+    createdCampaign = built.campaign.toBase58();
+  } else {
+    const campaignKey = requireKey(request.campaign, "campaign");
+    const campaign = await fetchCampaign(program, campaignKey);
+    if (!campaign) throw new BadRequest("That campaign does not exist on this cluster.");
+    const accounts = campaignAccounts(campaign, tokenProgram);
+
+    switch (request.action) {
+      case "submitClaim": {
+        const evidence = typeof params.evidence === "string" ? params.evidence : "";
+        const built = await submitClaimIx(program, campaignKey, signer.publicKey, {
+          termIndex: requireInt(params.termIndex, "Term", 0, 255),
+          period: requireInt(params.period, "Period", 0, 4_294_967_295),
+          claimedValue: requireU64(params.claimedValue, "Claimed value"),
+          evidenceHash: createHash("sha256").update(evidence).digest(),
+        });
+        instruction = built.ix;
+        break;
+      }
+      case "challengeClaim":
+        instruction = await challengeClaimIx(program, campaignKey, requireKey(request.claim, "claim"), signer.publicKey);
+        break;
+      case "resolveClaim":
+        if (typeof params.approve !== "boolean") throw new BadRequest("approve must be true or false");
+        instruction = await resolveClaimIx(program, accounts, requireKey(request.claim, "claim"), signer.publicKey, params.approve);
+        break;
+      case "finalizeClaim":
+        instruction = await finalizeClaimIx(program, accounts, requireKey(request.claim, "claim"), signer.publicKey);
+        break;
+      case "closeCampaign":
+        instruction = await closeCampaignIx(program, accounts, signer.publicKey);
+        break;
+      default:
+        throw new BadRequest(`Unknown action "${request.action}"`);
+    }
+  }
+
+  const result = await sendInstructions(connection, [instruction], signer, [], {
+    cluster: config.cluster,
+    // Record rejected transactions on-chain so the timeline shows them with an Explorer link.
+    recordFailures: (config.env.RECORD_FAILURES ?? "true").toLowerCase() !== "false",
+  });
+
+  return result.ok && createdCampaign ? { ...result, campaign: createdCampaign } : result;
+}

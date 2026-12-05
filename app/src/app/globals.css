@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  background: #f6f4ee;
+  color: #1c1b18;
+}
+
+body {
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Amounts and addresses line up when digits share a width. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
