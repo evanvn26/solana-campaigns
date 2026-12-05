@@ -18,6 +18,43 @@ export interface TermView {
   max: string;
   paid: string;
   hasPending: boolean;
+  /** Name agreed at signing ("100k views bonus"). From the deal memo; absent on unnamed deals. */
+  name?: string;
+  /** What the metric counts ("views", "signups"). From the deal memo. */
+  unit?: string;
+}
+
+/** Context published in a memo beside create_campaign (see memo.ts). Not enforced by the program. */
+export interface DealMeta {
+  title: string;
+  termNames: string[];
+  termUnits: string[];
+  /** True when the creator's wallet signed the transaction that created and funded the campaign. */
+  creatorSigned: boolean;
+  /** The transaction that created the campaign. */
+  signature: string;
+}
+
+/** Evidence text published in a memo beside submit_claim. */
+export interface ClaimEvidence {
+  text: string;
+  /** sha256(text) equals the evidence hash the program stored on the claim. */
+  matchesHash: boolean;
+}
+
+/** A deal the brand has drafted and the creator has not signed yet. Lives off-chain until accepted. */
+export interface ProposalView {
+  id: string;
+  /** Milliseconds since epoch. */
+  createdAt: number;
+  title: string;
+  terms: TermInput[];
+  termNames: string[];
+  termUnits: string[];
+  challengeWindowSecs: number;
+  /** Measured from the moment the creator signs. */
+  deadlineInSecs: number;
+  status: "awaitingCreator" | "declined";
 }
 
 export type CampaignStatus = "active" | "closed";
@@ -39,6 +76,8 @@ export interface CampaignView {
   totalRefunded: string;
   status: CampaignStatus;
   terms: TermView[];
+  /** null when the campaign was created without a deal memo (e.g. by the CLI demo), or not read yet. */
+  meta?: DealMeta | null;
 }
 
 export interface ClaimView {
@@ -57,6 +96,8 @@ export interface ClaimView {
   /** submittedAt + the campaign's challenge window. */
   windowEndsAt: number;
   status: ClaimStatus;
+  /** null when no evidence text was published with the claim, or it has not been read yet. */
+  evidence?: ClaimEvidence | null;
 }
 
 export interface FriendlyError {

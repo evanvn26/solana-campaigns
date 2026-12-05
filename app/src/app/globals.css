@@ -3,16 +3,28 @@
 @tailwind utilities;
 
 html {
-  background: #f6f4ee;
-  color: #1c1b18;
+  background: #fafafa;
+  color: #171717;
 }
 
 body {
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
+  /* Every figure in this app is money, a count or a clock: digits share one width so columns line up. */
+  font-variant-numeric: tabular-nums;
 }
 
-/* Amounts and addresses line up when digits share a width. */
-.tabular {
-  font-variant-numeric: tabular-nums;
+/* One visible focus ring for keyboard users, inside the palette. */
+:focus-visible {
+  outline: 2px solid #0f5c4a;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

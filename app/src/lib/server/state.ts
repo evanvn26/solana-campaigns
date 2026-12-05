@@ -1,5 +1,7 @@
 // Read-side of the app. Everything here comes straight from the chain: there is no database.
 
+import { createHash } from "node:crypto";
+
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { LAMPORTS_PER_SOL, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 
@@ -12,10 +14,33 @@ import {
   getTokenProgramId,
 } from "@/lib/unchased/client";
 import { ROLES, rolePublicKey } from "@/lib/unchased/config";
-import type { AppConfigView, CampaignDetail, CampaignView, RoleInfo } from "@/lib/unchased/types";
+import type { AppConfigView, CampaignDetail, CampaignView, ClaimView, DealMeta, RoleInfo } from "@/lib/unchased/types";
 
 import { getContext } from "./context";
-import { buildTimeline } from "./timeline";
+import { buildTimeline, cachedDealMeta, cachedEvidence, resolveDealMeta } from "./timeline";
+
+/** Deal names looked up per list request; the rest are filled in on following polls. */
+const MAX_META_LOOKUPS_PER_POLL = 2;
+
+function withMeta(campaign: CampaignView, meta: DealMeta | undefined): CampaignView {
+  if (!meta) return { ...campaign, meta: null };
+  return {
+    ...campaign,
+    meta,
+    terms: campaign.terms.map((term) => ({
+      ...term,
+      name: meta.termNames[term.index] || undefined,
+      unit: meta.termUnits[term.index] || undefined,
+    })),
+  };
+}
+
+function withEvidence(claim: ClaimView): ClaimView {
+  const text = cachedEvidence(claim.address);
+  if (text === undefined) return { ...claim, evidence: null };
+  const matchesHash = createHash("sha256").update(text).digest("hex") === claim.evidenceHash;
+  return { ...claim, evidence: { text, matchesHash } };
+}
 
 /** Setup status, role wallets and balances. One batched RPC call. */
 export async function getConfigView(): Promise<AppConfigView> {
@@ -98,10 +123,15 @@ export async function getConfigView(): Promise<AppConfigView> {
 
 /** Every campaign created by the demo brand wallet, newest first. */
 export async function listCampaigns(): Promise<CampaignView[]> {
-  const { config, program } = getContext();
+  const { config, connection, program } = getContext();
   const brand = rolePublicKey(config, "brand");
   if (!program || !brand) return [];
-  return fetchCampaignsByBrand(program, brand);
+  const campaigns = await fetchCampaignsByBrand(program, brand);
+
+  const unnamed = campaigns.filter((campaign) => !cachedDealMeta(campaign.address)).slice(0, MAX_META_LOOKUPS_PER_POLL);
+  await Promise.all(unnamed.map((campaign) => resolveDealMeta(connection, program, config.cluster, campaign)));
+
+  return campaigns.map((campaign) => withMeta(campaign, cachedDealMeta(campaign.address)));
 }
 
 export async function getCampaignDetail(address: string): Promise<CampaignDetail | null> {
@@ -125,5 +155,12 @@ export async function getCampaignDetail(address: string): Promise<CampaignDetail
   ]);
   const timeline = await buildTimeline(connection, program, config.cluster, campaign, claims);
 
-  return { campaign, claims, vaultBalance: vaultBalance.toString(), timeline, chainTime };
+  // Building the timeline reads the memos, so names and evidence are attached afterwards.
+  return {
+    campaign: withMeta(campaign, cachedDealMeta(campaign.address)),
+    claims: claims.map(withEvidence),
+    vaultBalance: vaultBalance.toString(),
+    timeline,
+    chainTime,
+  };
 }

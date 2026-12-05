@@ -120,19 +120,43 @@ Two deliberate design choices worth knowing:
 
 ## Web app
 
-Three role tabs, each signing with its own demo wallet on the server:
+One screen per deal, laid out like a statement: where the money is first, detail after.
 
-- **Brand** — create a campaign (form for the three term types), see escrow, challenge claims, close.
-- **Creator** — see terms and progress, file claims with a payout preview.
-- **Arbiter** — approve or reject challenged claims.
-- **Shared** — campaign summary, per-term progress, claims with status badges and a live countdown
-  to the end of each challenge window, and a timeline of every transaction with an Explorer link.
+- **Sidebar** — switch between the Brand, Creator and Arbiter wallets, and pick a deal. Each deal
+  shows what it currently holds.
+- **Statement** — the amount held in escrow, and one bar splitting everything funded at signing into
+  paid, awaiting its challenge window, in dispute and not yet claimed. Under it, one line saying what
+  the current role should do next.
+- **Claims** — each with the evidence the creator published, a check that it matches the hash on the
+  claim, a line that drains as the challenge window runs out, and the actions that role can take
+  (Dispute, Approve and pay, Reject claim, Release payout).
+- **Terms, Activity, Parties** — per-term progress, every transaction with an Explorer link, and the
+  three wallets.
 
-On-chain state is the only source of truth: the app polls the campaign, its claims and its
-transaction history, and keeps no database. Countdowns run against the cluster's clock, not the
-browser's. Program errors are shown as plain sentences, for example *"Claim already exists for this
-period — duplicate blocked, nothing is paid twice."* A **Failure lab** checkbox lets the current
-role attempt any action, to show wrong-signer rejections.
+**Proposing and signing.** The brand writes the terms (*New deal*) and sends them to the creator.
+Nothing is on-chain at that point. When the creator clicks *Sign and accept*, one transaction creates
+the campaign, moves the escrow out of the brand wallet, and carries the creator's signature — so
+either both parties are bound or neither is. Unsigned proposals live in the dev server's memory and
+are lost if it restarts.
+
+**Names and evidence are on-chain, not in a database.** The program stores numbers only. The app
+adds an SPL Memo instruction to the same transaction (`app/src/lib/unchased/memo.ts`):
+
+- beside `create_campaign`: the deal name and each term's name and unit, with the creator as a
+  required memo signer (this is how the creator's acceptance is recorded);
+- beside `submit_claim`: the evidence text. The app hashes it and compares it with the evidence hash
+  the program stored.
+
+The program does not read these memos. A campaign created without one (for example by
+`npm run demo`) still works; the app shows it as unnamed and not co-signed.
+
+`http://localhost:3000/preview` shows the interface filled with sample data, for looking at the
+design without a deployed program. It reads and sends nothing.
+
+On-chain state is the source of truth for everything that has been signed: the app polls the
+campaign, its claims and its transaction history. Countdowns run against the cluster's clock, not the
+browser's. Program errors are shown as plain sentences. A **Failure lab** checkbox lets the current
+role attempt any action, to show what the program refuses.
 
 > **Demo signing.** The app's `/api/tx` route signs with keypairs stored on the server
 > (`DEMO_SIGNING=true`). That is for demos on devnet only: the route has no authentication, so do
@@ -212,7 +236,11 @@ Being straight about where this stands:
 
 **Stubbed / simplified in the base build**
 - The arbiter is a single key named at campaign creation.
-- Evidence is only a SHA-256 hash stored on the claim; nothing verifies it on-chain.
+- Evidence is a SHA-256 hash on the claim plus the text in a memo; the app checks they match, but
+  nothing judges whether the evidence is true.
+- The creator's signature on a deal is recorded on-chain but not required by the program: the app
+  enforces the propose-then-sign flow, the program would still accept a brand-only `create_campaign`.
+- The memo transactions (deal names, co-signature, evidence) have **not been run on-chain yet**.
 - No keeper: someone has to click *Finalize* (or run the instruction) after a window closes.
 - A challenged claim the arbiter never resolves blocks `close_campaign` indefinitely.
 - Claim accounts and the vault token account are not closed, so their rent is not reclaimed.

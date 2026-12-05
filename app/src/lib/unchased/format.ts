@@ -45,6 +45,12 @@ export function formatUnits(base: string | bigint, decimals: number): string {
   return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
 }
 
+/** Money for display: always at least two decimal places ("500.00", "12.50", "0.125"). */
+export function formatMoney(base: string | bigint, decimals: number): string {
+  const [whole, fraction = ""] = formatUnits(base, decimals).split(".");
+  return `${whole}.${fraction.padEnd(2, "0")}`;
+}
+
 export function formatCount(value: string | bigint): string {
   return BigInt(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
@@ -102,6 +108,29 @@ export function termSummary(kind: TermKindView, decimals: number, symbol: string
     case "perUnit":
       return `${formatUnits(kind.rate, decimals)} ${symbol} per unit, capped at ${formatUnits(kind.cap, decimals)} ${symbol}`;
   }
+}
+
+/** The name agreed at signing, or a description of the rule when the term was not named. */
+export function termName(term: { kind: TermKindView; name?: string }): string {
+  return term.name || termTitle(term.kind);
+}
+
+/** The payout rule as a sentence without amounts repeated elsewhere in the row: "at 100,000 views". */
+export function termRule(kind: TermKindView, decimals: number, unit?: string): string {
+  switch (kind.type) {
+    case "gatedFlat":
+      return "Paid once, when the condition is met";
+    case "thresholdBonus":
+      return `Paid once, at ${formatCount(kind.threshold)} ${unit || "units"}`;
+    case "perUnit":
+      return `${formatMoney(kind.rate, decimals)} per ${singular(unit) || "unit"}, up to the cap`;
+  }
+}
+
+function singular(unit?: string): string {
+  if (!unit) return "";
+  if (unit.length > 4 && unit.endsWith("ies")) return `${unit.slice(0, -3)}y`;
+  return unit.length > 3 && unit.endsWith("s") && !unit.endsWith("ss") ? unit.slice(0, -1) : unit;
 }
 
 /**

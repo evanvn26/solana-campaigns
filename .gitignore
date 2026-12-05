@@ -31,6 +31,7 @@ Thumbs.db
 
 # Local-only Claude Code notes
 CLAUDE.local.md
+app/.next-preview/
 
 # Connector data (tracked links, clicks, conversions, postback secret)
 .data/

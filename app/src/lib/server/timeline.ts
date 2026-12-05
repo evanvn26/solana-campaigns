@@ -6,7 +6,8 @@ import { Connection, PublicKey, type ConfirmedSignatureInfo, type VersionedTrans
 import type { UnchasedProgram } from "@/lib/unchased/client";
 import { describeFailure } from "@/lib/unchased/errors";
 import { explorerTx } from "@/lib/unchased/format";
-import type { ActionName, CampaignView, ClaimView, RoleName, TimelineEvent } from "@/lib/unchased/types";
+import { MEMO_PROGRAM_ID, decodeMemo } from "@/lib/unchased/memo";
+import type { ActionName, CampaignView, ClaimView, DealMeta, RoleName, TimelineEvent } from "@/lib/unchased/types";
 
 const HISTORY_LIMIT = 60;
 /** New transactions decoded per poll; the rest are filled in on following polls. */
@@ -15,6 +16,21 @@ const MAX_NEW_PER_POLL = 10;
 // Confirmed transactions never change, so decoded events are kept in memory.
 // This is only a cache of chain data — restarting the server loses nothing.
 const decodedCache = new Map<string, TimelineEvent>();
+
+// Context read from memos (see memo.ts), kept for the same reason.
+/** By campaign address. */
+const dealMetaCache = new Map<string, DealMeta>();
+/** Evidence text by claim address. */
+const evidenceCache = new Map<string, string>();
+
+/** undefined until the campaign's creation transaction has been read. */
+export function cachedDealMeta(campaign: string): DealMeta | undefined {
+  return dealMetaCache.get(campaign);
+}
+
+export function cachedEvidence(claim: string): string | undefined {
+  return evidenceCache.get(claim);
+}
 
 const KNOWN_ACTIONS: ActionName[] = [
   "createCampaign",
@@ -110,6 +126,29 @@ function decodeTransaction(
     }
   }
 
+  // Context published in a memo beside the instruction.
+  if (instruction && event.ok) {
+    const memoIndex = keys.findIndex((key) => key.equals(MEMO_PROGRAM_ID));
+    const memoInstruction = memoIndex >= 0 ? message.compiledInstructions.find((ix) => ix.programIdIndex === memoIndex) : undefined;
+    const memo = memoInstruction ? decodeMemo(memoInstruction.data) : null;
+
+    if (event.action === "createCampaign") {
+      // Signer accounts come first in a transaction's key list.
+      const creatorIndex = keys.findIndex((key) => key.toBase58() === campaign.creator);
+      dealMetaCache.set(campaign.address, {
+        title: memo?.kind === "deal" ? memo.title : "",
+        termNames: memo?.kind === "deal" ? memo.termNames : [],
+        termUnits: memo?.kind === "deal" ? memo.termUnits : [],
+        creatorSigned: creatorIndex >= 0 && creatorIndex < message.header.numRequiredSignatures,
+        signature: info.signature,
+      });
+    }
+    if (event.action === "submitClaim" && memo?.kind === "evidence") {
+      const claimKey = keys[instruction.accountKeyIndexes[CLAIM_ACCOUNT_INDEX.submitClaim ?? 2]];
+      if (claimKey) evidenceCache.set(claimKey.toBase58(), memo.text);
+    }
+  }
+
   // How much the escrow vault moved in this transaction.
   const vaultIndex = keys.findIndex((key) => key.toBase58() === campaign.vault);
   if (vaultIndex >= 0 && tx.meta && !tx.meta.err) {
@@ -135,7 +174,13 @@ export async function buildTimeline(
   );
   const claimsByAddress = new Map(claims.map((claim) => [claim.address, claim]));
 
-  const missing = signatures.filter((info) => !decodedCache.has(info.signature)).slice(0, MAX_NEW_PER_POLL);
+  const undecoded = signatures.filter((info) => !decodedCache.has(info.signature));
+  let missing = undecoded.slice(0, MAX_NEW_PER_POLL);
+  // The oldest transaction created the campaign and carries the deal's names: read it first.
+  const oldest = undecoded[undecoded.length - 1];
+  if (oldest && !dealMetaCache.has(campaign.address) && !missing.includes(oldest)) {
+    missing = [oldest, ...missing.slice(0, MAX_NEW_PER_POLL - 1)];
+  }
   await Promise.all(
     missing.map(async (info) => {
       try {
@@ -165,4 +210,35 @@ export async function buildTimeline(
         ok: !info.err,
       },
   );
+}
+
+/**
+ * Read just the creation transaction of a campaign, for its deal name. Used by the deal list,
+ * which does not build a full timeline. Returns undefined when it could not be read this time.
+ */
+export async function resolveDealMeta(
+  connection: Connection,
+  program: UnchasedProgram,
+  cluster: string,
+  campaign: CampaignView,
+): Promise<DealMeta | undefined> {
+  const cached = dealMetaCache.get(campaign.address);
+  if (cached) return cached;
+  try {
+    const signatures = await connection.getSignaturesForAddress(
+      new PublicKey(campaign.address),
+      { limit: HISTORY_LIMIT },
+      "confirmed",
+    );
+    const oldest = signatures[signatures.length - 1];
+    if (!oldest) return undefined;
+    const tx = await connection.getTransaction(oldest.signature, {
+      commitment: "confirmed",
+      maxSupportedTransactionVersion: 0,
+    });
+    if (tx) decodedCache.set(oldest.signature, decodeTransaction(tx, oldest, program, cluster, campaign, new Map()));
+  } catch {
+    // Rate limited or not available yet; the next poll retries.
+  }
+  return dealMetaCache.get(campaign.address);
 }
