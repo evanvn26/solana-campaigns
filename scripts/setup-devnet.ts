@@ -78,7 +78,13 @@ function findDeployer(configured: string | null): Keypair | null {
   return null;
 }
 
-async function airdropWithRetry(connection: Connection, to: PublicKey, sol: number): Promise<boolean> {
+type AirdropOutcome = "ok" | "closed" | "failed";
+
+/**
+ * Devnet airdrop with retry and backoff.
+ * "closed" means the cluster's RPC faucet is switched off (HTTP 410) — retrying cannot help.
+ */
+async function airdropWithRetry(connection: Connection, to: PublicKey, sol: number): Promise<AirdropOutcome> {
   const attempts = 5;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
@@ -86,13 +92,17 @@ async function airdropWithRetry(connection: Connection, to: PublicKey, sol: numb
       const latest = await connection.getLatestBlockhash("confirmed");
       await connection.confirmTransaction({ signature, ...latest }, "confirmed");
       console.log(`  Airdropped ${sol} SOL -> ${explorerTx(signature)}`);
-      return true;
+      return "ok";
     } catch (cause) {
       const message = (cause as Error).message ?? String(cause);
+      if (/\b410\b|faucet is closed/i.test(message)) {
+        console.warn("  This cluster's RPC faucet is closed: airdrops by script are not available.");
+        return "closed";
+      }
       const rateLimited = /429|rate limit|too many requests|airdrop limit|faucet has run dry/i.test(message);
       if (attempt === attempts) {
-        console.warn(`  Airdrop failed after ${attempts} attempts: ${message.split("\n")[0]}`);
-        return false;
+        console.warn(`  Airdrop failed after ${attempts} attempts: ${message.split("\n")[0].slice(0, 200)}`);
+        return "failed";
       }
       const waitSeconds = 2 ** attempt * (rateLimited ? 3 : 1);
       console.warn(
@@ -101,15 +111,19 @@ async function airdropWithRetry(connection: Connection, to: PublicKey, sol: numb
       await sleep(waitSeconds * 1000);
     }
   }
-  return false;
+  return "failed";
 }
 
-function printFundingHelp(brand: PublicKey): void {
+function printFundingHelp(brand: PublicKey, outcome: AirdropOutcome): void {
+  const reason =
+    outcome === "closed"
+      ? "Devnet no longer hands out SOL over RPC (the faucet is closed), so the role wallets could not be funded automatically."
+      : "The devnet faucet is rate-limiting this machine, so the role wallets could not be funded.";
   console.error(`
-The devnet faucet is rate-limiting this machine, so the role wallets could not be funded.
+${reason}
 Do ONE of the following, then run \`npm run setup:devnet\` again (it picks up where it stopped):
 
-  a) Send at least 1 devnet SOL to the brand wallet using the web faucet:
+  a) Send at least 1 devnet SOL to the brand wallet using the web faucet (or ask a mentor):
        https://faucet.solana.com   ->  ${brand.toBase58()}
      Setup will share it out to the creator and arbiter.
 
@@ -157,9 +171,9 @@ async function fundWithSol(
     const brandNeeds = totalTarget + 0.05 - balances.brand;
     if (brandNeeds > 0) {
       console.log(`  Requesting a devnet airdrop for the brand wallet (${roles.brand.publicKey.toBase58()})…`);
-      const ok = await airdropWithRetry(connection, roles.brand.publicKey, Math.min(2, Math.ceil(brandNeeds)));
-      if (!ok) {
-        printFundingHelp(roles.brand.publicKey);
+      const outcome = await airdropWithRetry(connection, roles.brand.publicKey, Math.min(2, Math.ceil(brandNeeds)));
+      if (outcome !== "ok") {
+        printFundingHelp(roles.brand.publicKey, outcome);
         process.exit(1);
       }
       balances.brand = (await connection.getBalance(roles.brand.publicKey, "confirmed")) / LAMPORTS_PER_SOL;

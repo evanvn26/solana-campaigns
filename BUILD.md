@@ -85,8 +85,7 @@ program ID later.
 ```bash
 solana config set --url devnet
 solana-keygen new --no-bip39-passphrase   # only if ~/.config/solana/id.json does not exist yet
-solana address
-solana airdrop 2                          # repeat, or use https://faucet.solana.com
+solana address                            # fund this address — see "Getting devnet SOL" below
 solana balance                            # deploying needs roughly 3 SOL of rent
 
 anchor deploy --provider.cluster devnet
@@ -114,8 +113,8 @@ Then continue at **"After deploying"** below.
 3. Click **Build** (🔨 in the sidebar, or type `build` in the terminal). Playground rewrites
    `declare_id!` with its own program ID.
 4. Connect the Playground wallet (bottom-left "Not connected" → follow the prompt; **save the keypair
-   it offers somewhere outside this repo**). Get devnet SOL: type `solana airdrop 5` in the Playground
-   terminal, or paste the wallet address into <https://faucet.solana.com>. Deploying needs roughly 3 SOL.
+   it offers somewhere outside this repo**). Fund that wallet's address with devnet SOL — see
+   "Getting devnet SOL" below. Deploying needs roughly 3 SOL.
 5. Click **Deploy**. Copy the **Program ID** shown in the Build & Deploy panel.
 6. **Do not export Playground's IDL into this repo.** Playground runs an older Anchor and emits the
    pre-0.30 IDL format, which the 0.31 TypeScript client used here cannot load. The IDL committed at
@@ -151,8 +150,21 @@ npm run dev           # http://localhost:3000
 ```
 
 `setup:devnet` funds the three role wallets with SOL in this order: `DEPLOYER_KEYPAIR` from
-`.env.local` → `~/.config/solana/id.json` → a devnet airdrop with retry. If the faucet rate-limits
-you it prints the brand address to fund by hand at <https://faucet.solana.com>; re-run afterwards.
+`.env.local` → `~/.config/solana/id.json` → a devnet airdrop with retry. When no funded wallet is
+available and the airdrop is refused, it prints the brand address to fund by hand and exits;
+re-run it afterwards and it carries on from where it stopped.
+
+### Getting devnet SOL
+
+**Devnet's RPC airdrop is closed** (checked 5 Dec 2026: `requestAirdrop` and `solana airdrop`
+answer `410 — The RPC faucet is closed on this cluster`). Scripts cannot fund themselves, so:
+
+- Use the web faucet at <https://faucet.solana.com> (sign in with GitHub for a higher limit), or
+- ask a hackathon mentor to send devnet SOL.
+
+You need about **3 SOL on the deploying wallet** (program rent) and about **1 SOL on the brand
+wallet** (setup shares it with the creator and arbiter). The simplest route is to fund one wallet
+with ~4 SOL, deploy from it, and set `DEPLOYER_KEYPAIR` to it so setup funds the roles from there.
 
 To use real devnet USDG (or any other mint) instead of the test token, set `MINT=<address>` in
 `.env.local` before running setup and send the brand wallet some of it. Token-2022 mints are
@@ -172,7 +184,7 @@ supported; mints that charge a transfer fee are rejected by design.
 |---|---|
 | App shows "Setup is not finished" | Follow the listed items: run `npm run setup:devnet`, set `PROGRAM_ID`, deploy. |
 | App is unstyled after changing config | Stop the dev server, delete `app/.next`, start again. |
-| `Airdrop … rate-limited` | Use <https://faucet.solana.com>, or set `DEPLOYER_KEYPAIR` to a funded wallet. |
+| `RPC faucet is closed` / `Airdrop … rate-limited` | See "Getting devnet SOL": use <https://faucet.solana.com>, or set `DEPLOYER_KEYPAIR` to a funded wallet. |
 | `429 Too Many Requests` from the RPC | The public devnet RPC is rate-limited. Set `RPC_URL` in `.env.local` to a devnet endpoint from a provider (Helius, QuickNode, Triton…). |
 | Demo stops with "should have been rejected but SUCCEEDED" on a window step | The RPC was slow and a window closed mid-step. Raise `DEMO_WINDOW_SECS` (and `DEMO_DEADLINE_SECS`) in `.env.local`. |
 | Demo stops with `DeadlinePassed` | Raise `DEMO_DEADLINE_SECS`. |
