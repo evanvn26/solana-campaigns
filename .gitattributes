@@ -1,0 +1,2 @@
+# Keep LF line endings everywhere so the repo builds the same on Windows, WSL and Linux.
+* text=auto eol=lf
