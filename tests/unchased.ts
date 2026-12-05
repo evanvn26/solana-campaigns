@@ -214,8 +214,8 @@ describe("unchased", () => {
       .rpc();
   }
 
-  const fetchCampaign = (c: TestCampaign) => program.account.campaign.fetch(c.campaign);
-  const fetchClaim = (claim: PublicKey) => program.account.claim.fetch(claim);
+  const fetchCampaign = (c: TestCampaign): Promise<any> => (program.account as any).campaign.fetch(c.campaign);
+  const fetchClaim = (claim: PublicKey): Promise<any> => (program.account as any).claim.fetch(claim);
   const statusOf = (account: any): string => Object.keys(account.status)[0];
 
   /** Invariant: vault balance == total_funded - total_paid while the campaign is Active. */
