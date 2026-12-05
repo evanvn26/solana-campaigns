@@ -68,13 +68,26 @@ export function DemoFrame() {
   return (
     <div className="flex h-screen flex-col">
       <header className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 bg-ink px-5 py-2 text-white">
-        <div className="flex items-baseline gap-3">
+        <div className="flex min-w-0 items-baseline gap-3">
           <span className="text-sm font-medium">Demo</span>
-          <span className="text-xs text-white/70" role="status">
+          <span className="hidden text-xs text-white/70 sm:inline" role="status">
             {note}
           </span>
         </div>
-        <nav aria-label="Stage of the deal" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+        {/* Narrow screens: one dropdown. Wide screens: every stage on show. */}
+        <select
+          aria-label="Stage of the deal"
+          value={stage}
+          onChange={(event) => pick(Number(event.target.value))}
+          className="h-8 min-w-0 flex-1 rounded-md border border-white/20 bg-ink px-2 text-[13px] text-white lg:hidden"
+        >
+          {DEMO_STAGES.map((item, index) => (
+            <option key={item.id} value={index}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <nav aria-label="Stage of the deal" className="hidden min-w-0 flex-1 flex-wrap gap-1 lg:flex">
           {DEMO_STAGES.map((item, index) => (
             <button
               key={item.id}

@@ -66,10 +66,10 @@ export const DEMO_STAGES: DemoStage[] = [
   },
   {
     id: "signed",
-    label: "Signed, escrow funded",
+    label: "Signed",
     happenings: [
       {
-        wait: 3 * HOUR,
+        wait: 3 * HOUR + 12 * MINUTE,
         run: (e) => e.action({ action: "createCampaign", params: { proposalId: e.proposals()[0]?.id } }),
       },
     ],
@@ -78,8 +78,8 @@ export const DEMO_STAGES: DemoStage[] = [
   {
     id: "window",
     label: "Claim in window",
-    happenings: [{ wait: 2 * DAY, run: (e) => claim(e, LIVE, 1, "1", "https://example.com/watch/spring-launch") }],
-    viewedAfter: 5 * HOUR,
+    happenings: [{ wait: 2 * DAY + 100 * MINUTE, run: (e) => claim(e, LIVE, 1, "1", "https://example.com/watch/spring-launch") }],
+    viewedAfter: 5 * HOUR + 12 * MINUTE,
   },
   {
     id: "unchallenged",
@@ -90,16 +90,16 @@ export const DEMO_STAGES: DemoStage[] = [
   {
     id: "paid",
     label: "First payout",
-    happenings: [{ wait: HOUR, run: (e) => release(e, LIVE) }],
+    happenings: [{ wait: 48 * MINUTE, run: (e) => release(e, LIVE) }],
     viewedAfter: 10 * MINUTE,
   },
   {
     id: "frozen",
     label: "Claim frozen",
     happenings: [
-      { wait: 4 * DAY, run: (e) => claim(e, VIEWS, 1, "104212", "https://example.com/analytics/spring-launch") },
+      { wait: 4 * DAY + 185 * MINUTE, run: (e) => claim(e, VIEWS, 1, "104212", "https://example.com/analytics/spring-launch") },
       {
-        wait: 20 * HOUR,
+        wait: 19 * HOUR + 22 * MINUTE,
         run: (e) => e.action({ action: "challengeClaim", campaign: deal(e), claim: e.latestClaim(VIEWS)?.address }),
       },
     ],
@@ -110,7 +110,7 @@ export const DEMO_STAGES: DemoStage[] = [
     label: "Joint release",
     happenings: [
       {
-        wait: DAY,
+        wait: DAY + 129 * MINUTE,
         run: (e) =>
           e.action({
             action: "resolveClaim",
@@ -127,9 +127,9 @@ export const DEMO_STAGES: DemoStage[] = [
     id: "tracked",
     label: "Tracked signups",
     happenings: [
-      { wait: 2 * HOUR, run: (e) => void e.createLink(deal(e), SIGNUPS) },
+      { wait: 111 * MINUTE, run: (e) => void e.createLink(deal(e), SIGNUPS) },
       {
-        wait: 2 * DAY,
+        wait: 2 * DAY + 390 * MINUTE,
         run: (e) => {
           const code = e.links(deal(e))[0]?.code ?? "";
           e.click(code, 214);
@@ -145,7 +145,7 @@ export const DEMO_STAGES: DemoStage[] = [
     id: "deadline",
     label: "Deadline passed",
     happenings: [
-      { wait: 49 * HOUR, run: (e) => release(e, SIGNUPS) },
+      { wait: 50 * HOUR + 14 * MINUTE, run: (e) => release(e, SIGNUPS) },
       {
         wait: 0,
         run: (e) => {
@@ -159,7 +159,7 @@ export const DEMO_STAGES: DemoStage[] = [
   {
     id: "closed",
     label: "Closed",
-    happenings: [{ wait: HOUR, run: (e) => e.action({ action: "closeCampaign", campaign: deal(e) }) }],
+    happenings: [{ wait: 37 * MINUTE, run: (e) => e.action({ action: "closeCampaign", campaign: deal(e) }) }],
     viewedAfter: 15 * MINUTE,
   },
 ];

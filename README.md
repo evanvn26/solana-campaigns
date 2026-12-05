@@ -189,11 +189,18 @@ adds an SPL Memo instruction to the same transaction (`app/src/lib/unchased/memo
 The program does not read these memos. A campaign created without one (for example by
 `npm run demo`) still works; the app shows it as unnamed and not co-signed.
 
-**Demo without a backend.** `http://localhost:3000/demo` runs the whole product in the browser:
-no server calls, no cluster, no wallets. `app/src/lib/demo/engine.ts` applies the program's rules
-(same checks, same error names) and the connectors' behaviour to in-memory state, and returns the
-same shapes as the live API, so the screens are identical. A guide across the top performs each step
-of the story, or you can do them by hand; "Skip 1 minute" moves the simulated clock.
+**Demo without a backend.** `http://localhost:3000/demo` is a separate page, not a mode of the app.
+A bar at the top picks a stage of one deal (proposal sent, signed, claim in window, window closed,
+first payout, claim frozen, joint release, tracked signups, deadline passed, closed). Everything
+under the bar is the real app, unchanged, showing what the Brand or the Creator sees at that point;
+its buttons work.
+
+How: while that page is open, the app's `/api/...` requests are answered in the browser
+(`app/src/lib/demo/mockApi.ts`) by an engine that applies the program's rules and the connectors'
+behaviour (`engine.ts`) and returns the route handlers' response shapes. Each stage is produced by
+replaying the deal's history through that engine (`stages.ts`), with a 48-hour challenge window and
+30 days to claim. Nothing reaches the server or a cluster, so Explorer links are switched off there.
+The engine is a simulation written for this page, not the program itself.
 
 ```mermaid
 flowchart LR

@@ -37,9 +37,15 @@ function sum(claims: ClaimView[]): bigint {
   return claims.reduce((total, claim) => total + BigInt(claim.payout), 0n);
 }
 
+/** Today: the time to the second. Any other day: the date and the time, so events days apart read in order. */
 function formatTime(unixSeconds: number | null): string {
   if (!unixSeconds) return "";
-  return new Date(unixSeconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const when = new Date(unixSeconds * 1000);
+  if (when.toDateString() === new Date().toDateString()) {
+    return when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+  const day = when.toLocaleDateString([], { day: "numeric", month: "short" });
+  return `${day}, ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 // --- Header ----------------------------------------------------------------------------
