@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 
-import { Dashboard } from "@/components/Dashboard";
+import { DemoFrame } from "./DemoFrame";
 
 export const metadata: Metadata = { title: "Solana Campaigns demo" };
 
-/** The whole product simulated in the browser: no server, no cluster. See lib/demo. */
+/**
+ * A separate page: the real app's screens at each stage of a deal, served from an in-browser
+ * stand-in for the backend. The app itself has no demo mode.
+ */
 export default function DemoPage() {
-  return <Dashboard mode="demo" />;
+  return <DemoFrame />;
 }

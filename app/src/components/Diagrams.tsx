@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/unchased/format";
 import { Icon } from "./ui";
 
 // --- Track: a sequence of states joined by a line ----------------------------------------
-// Used for a claim's life, a deal's timeline and the demo's steps. It is only ever given things
+// Used for a claim's life, a deal's timeline and the steps after signing. It is only ever given things
 // that really happen in order.
 
 /** `alert` is a state that needs attention without being a failure (a dispute); `bad` is a refusal. */
@@ -20,7 +20,7 @@ export interface TrackStep {
   fill?: number;
   /** Colour of that fill. */
   fillTone?: "escrow" | "warn" | "danger";
-  /** Shown inside the dot instead of a tick (step numbers in the demo guide). */
+  /** Shown inside the dot instead of a tick (a step number). */
   mark?: ReactNode;
 }
 
@@ -237,29 +237,5 @@ export function MoneyFlow({
         {creator}
       </div>
     </div>
-  );
-}
-
-// --- Funnel: clicks, conversions, claimed -------------------------------------------------
-
-/** Three counts that narrow left to right, with who vouches for each. */
-export function Funnel({ stages }: { stages: { value: number; label: string; by: string }[] }) {
-  return (
-    <ol className="flex items-stretch">
-      {stages.map((stage, index) => (
-        <li key={stage.label} className="flex min-w-0 flex-1 items-center">
-          {index > 0 && (
-            <span className="mx-2 w-4 shrink-0 text-muted">
-              <Arrow direction="right" />
-            </span>
-          )}
-          <span className="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2">
-            <span className="block text-xl font-medium leading-7">{stage.value.toLocaleString()}</span>
-            <span className="block truncate text-xs text-sub">{stage.label}</span>
-            <span className="block truncate text-xs text-muted">{stage.by}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }

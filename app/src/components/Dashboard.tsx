@@ -1,22 +1,17 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ActionBody } from "@/lib/api";
-import { demoBackend, liveBackend, type ProposalBody } from "@/lib/backend";
-import { getDemoEngine } from "@/lib/demo/engine";
-import type { DemoStep, StepOutcome } from "@/lib/demo/script";
+import { getJson, postAction, postProposal, type ActionBody } from "@/lib/api";
 import { explorerAddress, formatDuration, formatMoney, maxPayout, shortKey } from "@/lib/unchased/format";
 import type { AppConfigView, CampaignDetail, CampaignView, ProposalView, RoleName } from "@/lib/unchased/types";
 
 import { ClaimForm } from "./ClaimForm";
 import { DealForm, type DealDraft } from "./DealForm";
 import { ActivityPanel, ClaimsPanel, DealHeader, EscrowStatement, TermsPanel, dealTitle, type TokenInfo } from "./DealView";
-import { DemoGuide, DemoTrackedLinks } from "./DemoPanels";
 import { ProposalPanel } from "./ProposalPanel";
 import { TrackedLinksPanel } from "./TrackedLinksPanel";
-import { Button, DemoContext, ExplorerLink, Icon, Panel } from "./ui";
+import { Button, ExplorerLink, Icon, Panel } from "./ui";
 
 const OVERVIEW_POLL_MS = 10_000;
 const DETAIL_POLL_MS = 4_000;
@@ -53,15 +48,25 @@ function doneMessage(body: ActionBody): string {
   }
 }
 
-/**
- * `live` reads the cluster through this app's route handlers and signs with the demo wallets.
- * `demo` runs the whole product in the browser (see lib/demo): no server, no cluster.
- */
-export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
-  const engine = mode === "demo" ? getDemoEngine() : null;
-  const backend = useMemo(() => (engine ? demoBackend(engine) : liveBackend), [engine]);
+type ProposalBody = Parameters<typeof postProposal>[0];
 
-  const [role, setRole] = useState<RoleName>("brand");
+/**
+ * The app. Reads everything through this app's own route handlers and signs with the server's
+ * role wallets. It fills the viewport unless a host page sets `--app-h` to give it less.
+ */
+export function Dashboard({
+  initialRole = "brand",
+  onRoleChange,
+}: {
+  /** Which party's view to open on. */
+  initialRole?: RoleName;
+  onRoleChange?: (role: RoleName) => void;
+}) {
+  const [role, setRoleState] = useState<RoleName>(initialRole);
+  const setRole = (next: RoleName) => {
+    setRoleState(next);
+    onRoleChange?.(next);
+  };
   const [failureLab, setFailureLab] = useState(false);
   const [view, setView] = useState<View>({ kind: "deal" });
   const [config, setConfig] = useState<AppConfigView | null>(null);
@@ -78,12 +83,13 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
 
   const selectedRef = useRef<string | null>(selected);
   selectedRef.current = selected;
+  const openedOnce = useRef(false);
 
-  // --- Polling: the backend is the only source of truth ------------------------------
+  // --- Polling: the chain is the only source of truth -------------------------------
 
   const refreshOverview = useCallback(async () => {
     try {
-      const next = await backend.config();
+      const next = await getJson<AppConfigView>("/api/config");
       setConfig(next);
       setClock({ chainTime: next.chainTime, at: Date.now() });
       setOverviewError(null);
@@ -91,34 +97,38 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
       setOverviewError((cause as Error).message);
       return;
     }
+    let drafts: ProposalView[] = [];
     try {
-      setProposals(await backend.proposals());
+      drafts = (await getJson<{ proposals: ProposalView[] }>("/api/proposals")).proposals;
+      setProposals(drafts);
     } catch {
       // Proposals are unsigned drafts; the next poll retries.
     }
     try {
-      const list = await backend.campaigns();
+      const list = (await getJson<{ campaigns: CampaignView[] }>("/api/campaigns")).campaigns;
       setCampaigns(list);
       setSelected((current) => current ?? list[0]?.address ?? null);
+      // With no deal to show, open on the proposal that is waiting instead of an empty page.
+      if (!openedOnce.current) {
+        openedOnce.current = true;
+        if (list.length === 0 && drafts[0]) setView({ kind: "proposal", id: drafts[0].id });
+      }
     } catch (cause) {
       setOverviewError(`Could not list deals: ${(cause as Error).message}`);
     }
-  }, [backend]);
+  }, []);
 
-  const refreshDetail = useCallback(
-    async (address: string) => {
-      try {
-        const next = await backend.detail(address);
-        if (selectedRef.current !== address) return; // The user switched deal while this was in flight.
-        setDetail(next);
-        setClock({ chainTime: next.chainTime, at: Date.now() });
-        setDetailError(null);
-      } catch (cause) {
-        if (selectedRef.current === address) setDetailError((cause as Error).message);
-      }
-    },
-    [backend],
-  );
+  const refreshDetail = useCallback(async (address: string) => {
+    try {
+      const next = await getJson<CampaignDetail>(`/api/campaign?address=${encodeURIComponent(address)}`);
+      if (selectedRef.current !== address) return; // The user switched deal while this was in flight.
+      setDetail(next);
+      setClock({ chainTime: next.chainTime, at: Date.now() });
+      setDetailError(null);
+    } catch (cause) {
+      if (selectedRef.current === address) setDetailError((cause as Error).message);
+    }
+  }, []);
 
   const refreshAll = useCallback(async () => {
     if (selectedRef.current) await refreshDetail(selectedRef.current);
@@ -153,7 +163,7 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
     async (key: string, body: ActionBody) => {
       setBusyKey(key);
       setNotice(null);
-      const result = await backend.action(body);
+      const result = await postAction(body);
       if (result.ok) {
         setNotice({ ok: true, title: doneMessage(body), explorerUrl: result.explorerUrl });
       } else {
@@ -173,7 +183,7 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
       await refreshAll();
       setBusyKey(null);
     },
-    [backend, refreshAll],
+    [refreshAll],
   );
 
   /** Draft, decline or withdraw a proposal. No transaction, no money. */
@@ -181,7 +191,7 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
     async (key: string, body: ProposalBody, done: string) => {
       setBusyKey(key);
       setNotice(null);
-      const result = await backend.proposal(body);
+      const result = await postProposal(body);
       setNotice(result.ok ? { ok: true, title: done } : { ok: false, title: result.error?.message ?? "That did not work" });
       if (result.ok) {
         setView(body.op === "create" && result.proposal ? { kind: "proposal", id: result.proposal.id } : { kind: "deal" });
@@ -189,34 +199,8 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
       await refreshOverview();
       setBusyKey(null);
     },
-    [backend, refreshOverview],
+    [refreshOverview],
   );
-
-  // --- Demo walkthrough ----------------------------------------------------------------
-
-  const onDemoStep = (step: DemoStep, outcome: StepOutcome) => {
-    setRole(step.role);
-    setNotice({ ok: outcome.ok, title: outcome.title, detail: outcome.detail });
-    if (outcome.open?.kind === "deal") {
-      setSelected(outcome.open.address);
-      setView({ kind: "deal" });
-    } else if (outcome.open?.kind === "proposal") {
-      setView({ kind: "proposal", id: outcome.open.id });
-    }
-    void refreshAll();
-  };
-
-  const onDemoReset = () => {
-    engine?.reset();
-    setRole("brand");
-    setView({ kind: "deal" });
-    setSelected(null);
-    setDetail(null);
-    setCampaigns([]);
-    setProposals([]);
-    setNotice(null);
-    void refreshOverview();
-  };
 
   // --- Derived -----------------------------------------------------------------------
 
@@ -248,10 +232,10 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
   };
 
   return (
-    <DemoContext.Provider value={backend.demo}>
-      <div className="min-h-screen lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
+    <>
+      <div className="min-h-[var(--app-h,100vh)] lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
         {/* Sidebar: who you are, and every deal with what it holds */}
-        <aside className="flex flex-col border-b border-line bg-raised lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+        <aside className="flex flex-col border-b border-line bg-raised lg:sticky lg:top-0 lg:h-[var(--app-h,100vh)] lg:overflow-y-auto lg:border-b-0 lg:border-r">
           <div className="flex h-14 items-center px-5">
             <span className="text-base font-semibold">Solana Campaigns</span>
           </div>
@@ -352,43 +336,15 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
               <input type="checkbox" className="accent-escrow" checked={failureLab} onChange={(e) => setFailureLab(e.target.checked)} />
               Failure lab
             </label>
-            {backend.demo ? (
-              <div>
-                Simulated in this browser.{" "}
-                <Link href="/" className="text-sub underline decoration-line-strong underline-offset-4 hover:text-ink">
-                  Open the devnet app
-                </Link>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <div>
-                  Solana {token.cluster}, test funds.{" "}
-                  <Link href="/demo" className="text-sub underline decoration-line-strong underline-offset-4 hover:text-ink">
-                    Open the demo
-                  </Link>
-                </div>
-                {config?.programId && (
-                  <ExplorerLink href={explorerAddress(config.programId, token.cluster)}>Program {shortKey(config.programId)}</ExplorerLink>
-                )}
-              </div>
+            <div>Solana {token.cluster}, test funds</div>
+            {config?.programId && (
+              <ExplorerLink href={explorerAddress(config.programId, token.cluster)}>Program {shortKey(config.programId)}</ExplorerLink>
             )}
           </div>
         </aside>
 
         <main className="min-w-0">
           <div className="mx-auto max-w-[1240px] space-y-6 px-6 py-6 lg:px-8 lg:py-8">
-            {engine && (
-              <DemoGuide
-                engine={engine}
-                onRan={onDemoStep}
-                onReset={onDemoReset}
-                onSkip={(seconds) => {
-                  engine.skip(seconds);
-                  void refreshAll();
-                }}
-              />
-            )}
-
             {overviewError && <Banner tone="danger" title="Could not read from the cluster" lines={[overviewError]} />}
             {config && config.problems.length > 0 && <Banner tone="warn" title="Setup is not finished" lines={config.problems} />}
 
@@ -519,8 +475,7 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
                         )}
 
                         {/* Connectors (CONNECTORS.md): tracked link, clicks, brand-reported conversions, auto-filed claims. */}
-                        {campaignActive && !engine && <TrackedLinksPanel campaign={campaign} decimals={token.decimals} disabled={!ready} />}
-                        {campaignActive && engine && <DemoTrackedLinks engine={engine} campaign={campaign} onChange={() => void refreshAll()} />}
+                        {campaignActive && <TrackedLinksPanel campaign={campaign} decimals={token.decimals} disabled={!ready} />}
 
                         {showClose && !closeReady && (
                           <Panel title="Close deal">
@@ -554,7 +509,7 @@ export function Dashboard({ mode = "live" }: { mode?: "live" | "demo" }) {
           </div>
         </main>
       </div>
-    </DemoContext.Provider>
+    </>
   );
 }
 
