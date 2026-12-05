@@ -8,9 +8,9 @@ Two ways to get the program onto devnet:
 Either way, the scripts and web app only need **Node 20+** and run on Windows, macOS, Linux or WSL.
 
 > **What has been verified so far** (see the README's "Stubbed or unverified" section for detail):
-> the TypeScript side typechecks, the web app builds and renders, and `npm run selfcheck` passes.
-> The Rust program and the Anchor tests were written without a Rust toolchain available and have
-> **not been compiled or run yet** — expect to fix a compile error or two on the first `anchor build`.
+> the TypeScript side typechecks, the web app builds and renders, `npm run selfcheck` passes, and
+> the Rust program **builds in Solana Playground**. It has **not** been built with a local Anchor
+> 0.31.1 toolchain, and the Anchor tests have **not been run** — nothing on-chain has been executed yet.
 
 ---
 
@@ -117,14 +117,18 @@ Then continue at **"After deploying"** below.
    it offers somewhere outside this repo**). Get devnet SOL: type `solana airdrop 5` in the Playground
    terminal, or paste the wallet address into <https://faucet.solana.com>. Deploying needs roughly 3 SOL.
 5. Click **Deploy**. Copy the **Program ID** shown in the Build & Deploy panel.
-6. Optional but recommended: in the Build & Deploy panel, **IDL → Export**, and save the file over
-   `app/src/lib/unchased/idl/unchased.json`, then run `npm run selfcheck`. (The committed IDL was
-   written by hand to match the program; the exported one is authoritative.)
+6. **Do not export Playground's IDL into this repo.** Playground runs an older Anchor and emits the
+   pre-0.30 IDL format, which the 0.31 TypeScript client used here cannot load. The IDL committed at
+   `app/src/lib/unchased/idl/unchased.json` is already in the right format and has been checked
+   field-by-field against the one Playground generates. You only need the program ID: the client
+   takes the address from `PROGRAM_ID` in `.env.local`.
 
 Notes for Playground:
 
-- It needs the `init-if-needed` feature of `anchor-lang` and the `anchor-spl` crate; both are available there by default.
-- Its Anchor version may be older than 0.31.1. The program avoids version-specific APIs, but this has not been tried yet.
+- **Verified:** `lib.rs` builds there as-is ("Build successful"), using `anchor-lang` with
+  `init-if-needed` and `anchor-spl`, both available by default.
+- If you change the program's instructions, accounts or errors, update the committed IDL by hand to
+  match (or build with Anchor 0.31.1 via Path A and run `npm run idl:sync`), then `npm run selfcheck`.
 - You cannot run `tests/unchased.ts` there; use `npm run demo` against devnet instead.
 
 ---

@@ -143,15 +143,19 @@ Being straight about where this stands:
 - TypeScript typechecks (`npm run typecheck`), the web app builds (`npm run build:app`) and renders.
 - `npm run selfcheck`: the committed IDL loads in Anchor's client; every instruction encodes with the
   right discriminator and account list; account layouts match the sizes allocated in `lib.rs`.
+- `programs/unchased/src/lib.rs` **compiles in Solana Playground** as-is.
+- The committed IDL (`app/src/lib/unchased/idl/unchased.json`) is hand-written in the Anchor 0.30+
+  format. It was compared against the IDL Playground generated from the same source: instructions,
+  account order and flags, argument and account types, and all 27 error codes match.
 
-**Not yet verified — needs a Rust/Anchor toolchain or a deployed program**
-- `programs/unchased/src/lib.rs` has **not been compiled**. It was written without a Rust toolchain
-  on the build machine.
-- `tests/unchased.ts` has **not been run** (it needs `anchor test`).
-- `scripts/setup-devnet.ts`, `scripts/demo.ts` and the app's transaction paths have not been run
-  against devnet (they need the deployed program; setup needs devnet SOL).
-- `app/src/lib/unchased/idl/unchased.json` is **hand-written** to match the program. Replace it with
-  the generated one (`npm run idl:sync`, or export from Playground) once the program builds.
+**Not yet verified — nothing has executed on-chain**
+- The program has **not been deployed**, so no instruction has actually run. Compiling is not the
+  same as behaving correctly: the state machine's behaviour is only as good as the review so far.
+- `tests/unchased.ts` has **not been run** (it needs `anchor test` and a local toolchain).
+- The program has not been built with a local Anchor 0.31.1 toolchain (only in Playground, which
+  uses an older Anchor).
+- `scripts/demo.ts` and the app's transaction paths have not been run against devnet (they need the
+  deployed program).
 - Token-2022 mints (such as real USDG) are supported by design via `token_interface`, but only the
   classic SPL test mint is exercised by the tests.
 

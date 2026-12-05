@@ -19,7 +19,19 @@ if (!fs.existsSync(source)) {
   process.exit(1);
 }
 
-const idl = JSON.parse(fs.readFileSync(source, "utf8")) as { address?: string; instructions?: unknown[] };
+const idl = JSON.parse(fs.readFileSync(source, "utf8")) as {
+  address?: string;
+  metadata?: { spec?: string };
+  instructions?: unknown[];
+};
+if (!idl.address || !idl.metadata?.spec) {
+  // Anchor < 0.30 (including Solana Playground) writes an older IDL format the 0.31 client cannot load.
+  console.error(
+    `${path.relative(root, source)} is in the pre-0.30 IDL format (no "address" / "metadata.spec").\n` +
+      "Build with Anchor 0.31.1, or keep the IDL already committed in the app.",
+  );
+  process.exit(1);
+}
 fs.writeFileSync(destination, `${JSON.stringify(idl, null, 2)}\n`);
 
 console.log(`Copied ${path.relative(root, source)} -> ${path.relative(root, destination)}`);
