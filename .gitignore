@@ -5,6 +5,8 @@ build/
 .next/
 .turbo/
 *.log
+*.tsbuildinfo
+next-env.d.ts
 
 # Secrets — never commit
 .env
@@ -13,6 +15,8 @@ build/
 *-keypair.json
 id.json
 *.pem
+keys/*
+!keys/.gitkeep
 
 # Solana / Anchor
 target/
@@ -24,3 +28,6 @@ test-ledger/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local-only Claude Code notes
+CLAUDE.local.md

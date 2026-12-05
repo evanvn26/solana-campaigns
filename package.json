@@ -1,0 +1,39 @@
+{
+  "name": "unchased",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Escrowed, performance-based creator sponsorship payouts on Solana devnet",
+  "license": "MIT",
+  "workspaces": [
+    "app"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup:devnet": "tsx scripts/setup-devnet.ts",
+    "demo": "tsx scripts/demo.ts",
+    "idl:sync": "tsx scripts/sync-idl.ts",
+    "test": "anchor test",
+    "dev": "npm run dev --workspace app",
+    "build:app": "npm run build --workspace app",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck --workspace app"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "^0.31.1",
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.98.0",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.1.0",
+    "@types/chai": "^4.3.0",
+    "@types/mocha": "^9.0.0",
+    "@types/node": "^22.10.0",
+    "chai": "^4.3.4",
+    "mocha": "^9.0.3",
+    "ts-mocha": "^10.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
