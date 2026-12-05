@@ -109,3 +109,86 @@ an invoice, and the brand only pays for performance that actually happened."
 - [ ] Decide scope: full Anchor program vs. client-side + SPL approve fallback.
 - [ ] Decide which optional challenges to enter (ElevenLabs / n8n / both).
 - [ ] Split work across team; pick product name.
+
+---
+
+# BASE BUILD SPEC (for Claude Code) — supersedes the draft architecture above
+
+Team: 3 people, ~2 hours total. Goal of this build: a working, non-final base with a
+**correct, reliable state machine**; remaining time goes to stress testing + extra features.
+Prioritise correctness over UI polish. Product/program name: `unchased`.
+
+## Stack & layout
+- `programs/unchased/` — Anchor program (Rust). Check `anchor --version` first. If Anchor isn't
+  installed, still write complete code plus BUILD.md with exact WSL and Solana Playground
+  (beta.solpg.io) deploy steps. Do NOT install toolchains yourself.
+- `app/` — Next.js (App Router, TypeScript, Tailwind), using the Anchor-generated IDL/client.
+- `scripts/` — TypeScript scripts run with tsx. `tests/` — Anchor TS tests.
+- Keys: role keypairs in `keys/*-keypair.json` (gitignored). NEVER commit or print secret keys.
+  Config in `.env.local` (gitignored); commit `.env.example`.
+
+## On-chain design
+Accounts:
+- **Campaign** PDA `["campaign", brand, campaign_id: u64]`: brand, creator, arbiter, mint, vault
+  (token account PDA owned by the campaign PDA), terms (max 4), challenge_window_secs: i64,
+  deadline: i64, total_funded, total_paid, status {Active, Closed}, bump.
+- **Term**: kind enum { GatedFlat { amount }, ThresholdBonus { threshold, amount },
+  PerUnit { rate, cap } }, paid: u64, has_pending: bool.
+- **Claim** PDA `["claim", campaign, term_index: u8, period: u32]`: claimed_value: u64, payout: u64,
+  evidence_hash: [u8;32], submitted_at: i64, status {Pending, Challenged, Paid, Rejected}, bump.
+
+Instructions:
+1. `create_campaign(campaign_id, terms, challenge_window_secs, deadline)` — brand signs; max payout =
+   sum(GatedFlat.amount + ThresholdBonus.amount + PerUnit.cap); transfer exactly that from brand ATA
+   into vault.
+2. `submit_claim(term_index, period, claimed_value, evidence_hash)` — creator signs. Payout:
+   GatedFlat → amount if value >= 1 and term unpaid; ThresholdBonus → amount if value >= threshold and
+   term unpaid; PerUnit → min(value*rate, cap) - paid (value is cumulative; checked math).
+   Reject if payout == 0, term.has_pending, campaign closed, or past deadline. Set has_pending = true.
+3. `challenge_claim` — brand signs; only Pending, only before submitted_at + window → Challenged.
+4. `resolve_claim(approve: bool)` — arbiter signs; only Challenged. Approve → pay; reject → Rejected.
+   Clears has_pending.
+5. `finalize_claim` — anyone may call; only Pending, only after the window → pay via CPI transfer from
+   vault (campaign PDA signs) to creator ATA (init_if_needed). Clears has_pending. ("Silence pays.")
+6. `close_campaign` — brand signs; only after deadline and no pending claims → refund vault remainder
+   to brand; status Closed.
+Every payout updates term.paid and campaign.total_paid in the same instruction.
+
+## Invariants (explicit custom errors; test every one)
+- vault balance == total_funded - total_paid while Active
+- term.paid never exceeds that term's max
+- same (campaign, term, period) claim can never be created twice (replay protection)
+- no challenge after window; no finalize before window or on a Challenged claim
+- no claims after close; no close with pending claims
+- only the correct role can sign each instruction
+- all arithmetic checked (no overflow)
+
+## Scripts
+- `scripts/setup-devnet.ts` — create (if missing) brand/creator/arbiter keypairs in keys/; fund with SOL
+  from a deployer wallet (path from env) or airdrop with retry/backoff and a clear rate-limit message;
+  create test mint "tUSDG" (6 decimals) unless `MINT` is set; mint 10,000 to brand; write .env.local.
+- `scripts/demo.ts` — full happy path + failure cases from CLI, printing every tx as a devnet Explorer link.
+
+## Web app
+Three role tabs (Brand / Creator / Arbiter), demo-mode server-side signing via Next.js route handlers
+that load role keypairs (no wallet extension needed for the demo).
+- Brand: create campaign (form for the 3 term types), escrow balance, challenge claims, close campaign.
+- Creator: terms + progress toward each, submit claims.
+- Arbiter: resolve challenged claims.
+- Shared: campaign timeline of every action with status badges, countdown to window expiry, Explorer
+  link per tx. Program errors shown as readable messages (e.g. "Duplicate claim for this period —
+  blocked"). On-chain state is the source of truth (poll it); no separate database.
+
+## Tests
+Anchor tests: happy path for all 3 term types + every invariant above (replay, challenge-after-window,
+finalize-before-window, over-cap, wrong signer, close-with-pending). Short windows (2–5s) in tests.
+
+## Deliverables
+Working code; BUILD.md; README with a "Devnet proof" section of placeholder Explorer links; a short
+summary of anything stubbed or unverified. Commit in logical steps.
+
+## Not in base (later, in priority order)
+P1: arbiter UX polish, atomic creator/manager/agency splits, YouTube Data API views attestor (signed
+value), Gemini deal-brief → terms parser, keeper auto-finalising expired windows.
+P2: ElevenLabs voice ("how far am I from my bonus?"), n8n (referral events → claim → notify brand).
+Cut: decentralised arbitration, fiat off-ramp, multi-platform metrics, clawbacks.
