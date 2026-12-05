@@ -10,8 +10,10 @@ The project is called Solana Campaigns for now; the on-chain program keeps its o
 `unchased`.
 
 This is the **base build**: a working, non-final MVP whose priority is a correct, reliable state
-machine. Everything runs on **devnet with test funds**. See [BRIEF.md](BRIEF.md) for the product
-context and [BUILD.md](BUILD.md) for build and deploy steps.
+machine. It is built for **devnet with test funds**, but it is **not deployed there yet**: there was
+no devnet SOL to deploy with on the day (see [Devnet proof](#devnet-proof)). Everything below has
+been run on a local validator instead, with the same compiled program and real transactions. See
+[BRIEF.md](BRIEF.md) for the product context and [BUILD.md](BUILD.md) for build and deploy steps.
 
 ## How it works
 
@@ -282,10 +284,14 @@ Being straight about where this stands:
   account order and flags, argument and account types, and all 27 error codes match.
 
 - **Run end to end on a local validator** (the same binary, real RPC, real transactions):
-  `scripts/setup-devnet.ts`; `scripts/demo.ts`, all 33 steps, each success and each expected
-  rejection; and the web app clicked through as brand, creator and arbiter, including the
-  connectors flow (tracked link → signup on the brand site → postback → auto-filed claim →
-  waiting → release → dispute → arbiter approval).
+  - `scripts/setup-devnet.ts`, and `scripts/demo.ts`: all 33 steps, each success and each expected
+    rejection, with balances reconciling.
+  - The web app's current screens, clicked through as brand and creator: propose and sign (one
+    transaction, both signatures, deal memo), a claim with evidence that matches its on-chain hash,
+    dispute, and joint release.
+  - The connectors flow, on the previous version of the screens (before the arbiter view was
+    replaced by joint release): tracked link → signup on the brand site → postback → auto-filed
+    claim → waiting → release after a silent window → next cumulative claim.
 
 **Not yet verified — nothing has executed on devnet**
 - The program has **not been deployed** (waiting on devnet SOL), so nothing has run on a real
@@ -309,7 +315,8 @@ Being straight about where this stands:
   nothing judges whether the evidence is true.
 - The creator's signature on a deal is recorded on-chain but not required by the program: the app
   enforces the propose-then-sign flow, the program would still accept a brand-only `create_campaign`.
-- The memo transactions (deal names, co-signature, evidence) have **not been run on-chain yet**.
+- The memo transactions (deal names, co-signature, evidence) have been run on the local validator
+  only, not on devnet.
 - No keeper: someone has to click *Finalize* (or run the instruction) after a window closes.
 - A challenged claim the arbiter never resolves blocks `close_campaign` indefinitely.
 - Claim accounts and the vault token account are not closed, so their rent is not reclaimed.
