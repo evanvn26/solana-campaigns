@@ -1,2 +1,168 @@
-# solana-payouts
-Escrowed creator sponsorship payouts on Solana. Deal terms are encoded at signing and payments come from verified performance.
+# Unchased
+
+**Escrowed, performance-based creator sponsorship payouts on Solana devnet.**
+
+Creator deals are written as contracts but paid like favours. Unchased escrows the money at
+signing, encodes the terms, and releases it on verified or uncontested performance — the creator
+never chases an invoice, and the brand only pays for performance that actually happened.
+
+This is the **base build**: a working, non-final MVP whose priority is a correct, reliable state
+machine. Everything runs on **devnet with test funds**. See [BRIEF.md](BRIEF.md) for the product
+context and [BUILD.md](BUILD.md) for build and deploy steps.
+
+## How it works
+
+1. **Brand creates a campaign** with up to four terms and funds the *maximum possible payout* into
+   an escrow vault owned by the program.
+2. **Creator files a claim** against a term for a period, with a hash of the evidence. The payout is
+   computed on-chain from the term's rule.
+3. **Brand has a challenge window.** Silence pays: once the window closes, anyone can finalize the
+   claim and the vault pays the creator. A challenge locks the funds and sends the claim to the
+   **arbiter**, who approves (pays) or rejects it.
+4. **After the deadline**, the brand closes the campaign and everything not earned is refunded.
+
+Term types:
+
+| Term | Pays | Example |
+|---|---|---|
+| `GatedFlat { amount }` | `amount`, once, when the claimed value is ≥ 1 | 500 when the video goes live |
+| `ThresholdBonus { threshold, amount }` | `amount`, once, when the claimed value ≥ `threshold` | 300 at 100,000 views |
+| `PerUnit { rate, cap }` | `min(value × rate, cap) − already paid` (value is cumulative) | 2 per signup, capped at 400 |
+
+```
+Campaign:  Active ──close_campaign──▶ Closed
+
+Claim:     (none) ──submit_claim──▶ Pending ──finalize_claim (window over)──▶ Paid
+                                       │
+                                       └─challenge_claim (window open)──▶ Challenged
+                                                                             ├─resolve_claim(true)──▶ Paid
+                                                                             └─resolve_claim(false)─▶ Rejected
+```
+
+A claim is a PDA keyed by `(campaign, term, period)`, so the same claim can never be created — or
+paid — twice.
+
+## Repo layout
+
+| Path | What |
+|---|---|
+| `programs/unchased/src/lib.rs` | The Anchor program (one file, so it can be pasted into Solana Playground) |
+| `tests/unchased.ts` | Anchor tests: happy path for all three term types and every invariant |
+| `scripts/setup-devnet.ts` | Creates role wallets, funds them, creates the tUSDG test mint, writes `.env.local` |
+| `scripts/demo.ts` | CLI walkthrough of the happy path and failure cases, with Explorer links |
+| `scripts/selfcheck.ts` | Offline check that the IDL and the TypeScript client agree |
+| `scripts/sync-idl.ts` | Copies the IDL from `anchor build` into the app |
+| `app/` | Next.js web app (Brand / Creator / Arbiter tabs) |
+| `app/src/lib/unchased/` | Client library shared by the app and the scripts |
+
+## Quick start
+
+```bash
+npm install
+npm run selfcheck        # offline sanity check
+
+# Deploy the program — see BUILD.md (WSL + Anchor, or Solana Playground)
+
+npm run setup:devnet     # role wallets, SOL, tUSDG mint, .env.local
+#   then set PROGRAM_ID=<deployed program ID> in .env.local
+npm run demo             # full walkthrough from the CLI (~3 minutes)
+npm run dev              # web app at http://localhost:3000
+```
+
+## Devnet proof
+
+_Fill these in after running `npm run demo` — it writes every link to `demo-proof.md`._
+
+| What | Explorer link |
+|---|---|
+| Program | `https://explorer.solana.com/address/<PROGRAM_ID>?cluster=devnet` |
+| Campaign created, max payout escrowed | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| **Payment end to end** — claim filed | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| **Payment end to end** — finalized after silent window, creator paid | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| **Failed payment** — claim below threshold rejected (`ConditionNotMet`) | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| **Repeated request** — same claim again rejected (`ClaimAlreadyExists`), no double pay | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| **Needs review** — claim challenged, funds stay locked | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| Arbiter resolves the challenged claim | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+| Campaign closed, unearned escrow refunded | `https://explorer.solana.com/tx/<SIGNATURE>?cluster=devnet` |
+
+Rejected transactions have links too: the demo and the app send a transaction the program will
+refuse *on purpose* (after simulation has told us why), so the failure is recorded on-chain.
+
+## Invariants
+
+Each is enforced with an explicit program error and covered in `tests/unchased.ts`.
+
+| Invariant | Enforced by | Error |
+|---|---|---|
+| Vault holds `total_funded − total_paid` while Active | Re-checked after every transfer in `create_campaign`, `pay_claim`, `close_campaign` | `VaultInvariantViolated` |
+| `term.paid` never exceeds the term's maximum | `pay_claim` | `TermOverpaid` |
+| Same `(campaign, term, period)` claim can never be created twice | Claim PDA + freshness check in `submit_claim` | `ClaimAlreadyExists` |
+| One unresolved claim per term | `term.has_pending` | `TermHasPendingClaim` |
+| No challenge after the window | `challenge_claim` | `ChallengeWindowClosed` |
+| No finalize before the window, or on a challenged claim | `finalize_claim` | `ChallengeWindowOpen`, `ClaimNotPending` |
+| No claims after the deadline or after close | `submit_claim` | `DeadlinePassed`, `CampaignClosed` |
+| No close before the deadline or with unresolved claims | `close_campaign` | `DeadlineNotReached`, `PendingClaimsExist` |
+| Only the right role signs each instruction | `has_one` constraints | `NotBrand`, `NotCreator`, `NotArbiter` |
+| All arithmetic is checked | `checked_*` everywhere; per-unit maths widened to `u128` | `MathOverflow` |
+| Accounts from another campaign cannot be substituted | `has_one` + PDA seeds | `AccountMismatch` |
+
+Two deliberate design choices worth knowing:
+
+- **The vault check is `>=` at payout, not `==`.** In normal operation the two sides are equal (the
+  tests assert equality). The program only requires that the vault *covers* what is owed, because
+  with strict equality anyone could freeze a campaign by sending one stray token to the vault.
+  Any such excess is refunded to the brand at close.
+- **Duplicate claims use `init_if_needed` plus a freshness check** rather than plain `init`, so a
+  replay fails with the readable `ClaimAlreadyExists` instead of a generic System Program error.
+
+## Web app
+
+Three role tabs, each signing with its own demo wallet on the server:
+
+- **Brand** — create a campaign (form for the three term types), see escrow, challenge claims, close.
+- **Creator** — see terms and progress, file claims with a payout preview.
+- **Arbiter** — approve or reject challenged claims.
+- **Shared** — campaign summary, per-term progress, claims with status badges and a live countdown
+  to the end of each challenge window, and a timeline of every transaction with an Explorer link.
+
+On-chain state is the only source of truth: the app polls the campaign, its claims and its
+transaction history, and keeps no database. Countdowns run against the cluster's clock, not the
+browser's. Program errors are shown as plain sentences, for example *"Claim already exists for this
+period — duplicate blocked, nothing is paid twice."* A **Failure lab** checkbox lets the current
+role attempt any action, to show wrong-signer rejections.
+
+> **Demo signing.** The app's `/api/tx` route signs with keypairs stored on the server
+> (`DEMO_SIGNING=true`). That is for demos on devnet only: the route has no authentication, so do
+> not expose the dev server publicly or point it at wallets holding real funds.
+
+## Stubbed or unverified
+
+Being straight about where this stands:
+
+**Verified**
+- TypeScript typechecks (`npm run typecheck`), the web app builds (`npm run build:app`) and renders.
+- `npm run selfcheck`: the committed IDL loads in Anchor's client; every instruction encodes with the
+  right discriminator and account list; account layouts match the sizes allocated in `lib.rs`.
+
+**Not yet verified — needs a Rust/Anchor toolchain or a deployed program**
+- `programs/unchased/src/lib.rs` has **not been compiled**. It was written without a Rust toolchain
+  on the build machine.
+- `tests/unchased.ts` has **not been run** (it needs `anchor test`).
+- `scripts/setup-devnet.ts`, `scripts/demo.ts` and the app's transaction paths have not been run
+  against devnet (they need the deployed program; setup needs devnet SOL).
+- `app/src/lib/unchased/idl/unchased.json` is **hand-written** to match the program. Replace it with
+  the generated one (`npm run idl:sync`, or export from Playground) once the program builds.
+- Token-2022 mints (such as real USDG) are supported by design via `token_interface`, but only the
+  classic SPL test mint is exercised by the tests.
+
+**Stubbed / simplified in the base build**
+- The arbiter is a single key named at campaign creation.
+- Evidence is only a SHA-256 hash stored on the claim; nothing verifies it on-chain.
+- No keeper: someone has to click *Finalize* (or run the instruction) after a window closes.
+- A challenged claim the arbiter never resolves blocks `close_campaign` indefinitely.
+- Claim accounts and the vault token account are not closed, so their rent is not reclaimed.
+- Not in base (see BRIEF.md): payout splits, YouTube views attestor, Gemini terms parser, voice, n8n.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
