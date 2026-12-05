@@ -54,6 +54,7 @@ paid — twice.
 | `scripts/selfcheck.ts` | Offline check that the IDL and the TypeScript client agree |
 | `scripts/sync-idl.ts` | Copies the IDL from `anchor build` into the app |
 | `app/` | Next.js web app (Brand / Creator / Arbiter tabs) |
+| `app/src/lib/server/connectors/` | Tracked links, conversion postback and auto-filed claims |
 | `app/src/lib/unchased/` | Client library shared by the app and the scripts |
 
 ## Quick start
@@ -136,6 +137,46 @@ role attempt any action, to show wrong-signer rejections.
 > **Demo signing.** The app's `/api/tx` route signs with keypairs stored on the server
 > (`DEMO_SIGNING=true`). That is for demos on devnet only: the route has no authentication, so do
 > not expose the dev server publicly or point it at wallets holding real funds.
+
+## Connectors: tracked conversions
+
+Without a connector the creator types in their own numbers. This adds neutral tracking for
+per-unit terms, using the pattern affiliate networks already use:
+
+1. **Tracked link.** `POST /api/links { campaign, termIndex }` gives a per-unit term its link,
+   `/r/<code>`. A term has exactly one link, because its claims are cumulative.
+2. **Clicks are counted by Unchased.** `GET /r/<code>` counts the visit and redirects to the
+   brand's site with `?ref=<code>`.
+3. **Conversions are reported by the brand.** The brand's server calls one postback:
+
+   ```
+   POST /api/conversions
+   Authorization: Bearer <postback secret>
+   { "ref": "<code>", "eventId": "<the brand's own id for this signup or order>" }
+   ```
+
+   It is idempotent by `eventId` (a retry answers `duplicate: true` and counts nothing), and it
+   requires the brand's secret, so the creator cannot report conversions for themselves.
+4. **Claims file themselves.** Each new conversion triggers a `submit_claim` for the cumulative
+   count, signed by the creator wallet, with evidence
+   `{ source, link, clicks, conversions, events_sha256 }`. `GET /api/conversions?ref=<code>`
+   returns the event ids and the same digest, so the brand can check a claim against its own
+   records before the challenge window closes.
+5. While a claim is unresolved, new conversions are recorded and the link shows **Waiting**;
+   nothing is sent. `POST /api/links/<code>/claim` (the panel's "File claim now") files the next
+   cumulative claim once the previous one has settled.
+
+`/brand-demo` is a stand-in brand site ("Acme Notes") with its own backend route that sends the
+postback server-to-server. Connector data lives in `app/.data/connectors.json` (gitignored); it
+is the input to claims, not a record of money.
+
+```bash
+npx tsx app/src/lib/server/connectors/connectors.test.ts   # 18 offline checks of the logic
+```
+
+Not yet done: the postback secret is one shared demo secret rather than one per brand; clicks
+are raw counts with no bot or duplicate filtering; and nothing files the next claim on a
+schedule after a window closes.
 
 ## Stubbed or unverified
 
