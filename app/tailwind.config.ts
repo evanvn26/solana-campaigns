@@ -1,7 +1,8 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  content: ["./src/**/*.{ts,tsx}"],
+  // `relative: true` resolves the globs from this file, not from the working directory.
+  content: { relative: true, files: ["./src/**/*.{ts,tsx}"] },
   theme: {
     extend: {
       colors: {
