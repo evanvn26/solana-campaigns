@@ -1,10 +1,13 @@
-# Unchased
+# Solana Campaigns
 
 **Escrowed, performance-based creator sponsorship payouts on Solana devnet.**
 
-Creator deals are written as contracts but paid like favours. Unchased escrows the money at
+Creator deals are written as contracts but paid like favours. Solana Campaigns escrows the money at
 signing, encodes the terms, and releases it on verified or uncontested performance — the creator
 never chases an invoice, and the brand only pays for performance that actually happened.
+
+The project is called Solana Campaigns for now; the on-chain program keeps its original name,
+`unchased`.
 
 This is the **base build**: a working, non-final MVP whose priority is a correct, reliable state
 machine. Everything runs on **devnet with test funds**. See [BRIEF.md](BRIEF.md) for the product
@@ -53,7 +56,7 @@ paid — twice.
 | `scripts/demo.ts` | CLI walkthrough of the happy path and failure cases, with Explorer links |
 | `scripts/selfcheck.ts` | Offline check that the IDL and the TypeScript client agree |
 | `scripts/sync-idl.ts` | Copies the IDL from `anchor build` into the app |
-| `app/` | Next.js web app (Brand / Creator / Arbiter tabs) |
+| `app/` | Next.js web app (Brand and Creator views) |
 | `app/src/lib/server/connectors/` | Tracked links, conversion postback and auto-filed claims |
 | `app/src/lib/unchased/` | Client library shared by the app and the scripts |
 
@@ -158,14 +161,14 @@ Two deliberate design choices worth knowing:
 
 One screen per deal, laid out like a statement: where the money is first, detail after.
 
-- **Sidebar** — switch between the Brand, Creator and Arbiter wallets, and pick a deal. Each deal
+- **Sidebar** — switch between the Brand and Creator wallets, and pick a deal. Each deal
   shows what it currently holds.
 - **Statement** — the amount held in escrow, and one bar splitting everything funded at signing into
-  paid, awaiting its challenge window, in dispute and not yet claimed. Under it, one line saying what
+  paid, awaiting its challenge window, frozen and not yet claimed. Under it, one line saying what
   the current role should do next.
 - **Claims** — each with the evidence the creator published, a check that it matches the hash on the
   claim, a line that drains as the challenge window runs out, and the actions that role can take
-  (Dispute, Approve and pay, Reject claim, Release payout).
+  (Dispute, Joint release, Release payout).
 - **Terms, Activity, Parties** — per-term progress, every transaction with an Explorer link, and the
   three wallets.
 
@@ -186,8 +189,22 @@ adds an SPL Memo instruction to the same transaction (`app/src/lib/unchased/memo
 The program does not read these memos. A campaign created without one (for example by
 `npm run demo`) still works; the app shows it as unnamed and not co-signed.
 
-`http://localhost:3000/preview` shows the interface filled with sample data, for looking at the
-design without a deployed program. It reads and sends nothing.
+**Demo without a backend.** `http://localhost:3000/demo` runs the whole product in the browser:
+no server calls, no cluster, no wallets. `app/src/lib/demo/engine.ts` applies the program's rules
+(same checks, same error names) and the connectors' behaviour to in-memory state, and returns the
+same shapes as the live API, so the screens are identical. A guide across the top performs each step
+of the story, or you can do them by hand; "Skip 1 minute" moves the simulated clock.
+
+```mermaid
+flowchart LR
+  P[Brand proposes] --> S[Creator signs<br/>escrow funded]
+  S --> C[Creator claims]
+  C -->|brand silent,<br/>window closes| Paid[Paid from escrow]
+  C -->|brand disputes| F[Frozen:<br/>fraud review]
+  F -->|joint release| Paid
+  T[Tracked link:<br/>brand reports signups] --> C
+  Paid --> X[Deadline: brand closes,<br/>unclaimed refunded]
+```
 
 On-chain state is the source of truth for everything that has been signed: the app polls the
 campaign, its claims and its transaction history. Countdowns run against the cluster's clock, not the
@@ -205,7 +222,7 @@ per-unit terms, using the pattern affiliate networks already use:
 
 1. **Tracked link.** `POST /api/links { campaign, termIndex }` gives a per-unit term its link,
    `/r/<code>`. A term has exactly one link, because its claims are cumulative.
-2. **Clicks are counted by Unchased.** `GET /r/<code>` counts the visit and redirects to the
+2. **Clicks are counted by Solana Campaigns.** `GET /r/<code>` counts the visit and redirects to the
    brand's site with `?ref=<code>`.
 3. **Conversions are reported by the brand.** The brand's server calls one postback:
 
@@ -277,7 +294,10 @@ Being straight about where this stands:
   have not been tried.
 
 **Stubbed / simplified in the base build**
-- The arbiter is a single key named at campaign creation.
+- The arbiter is a single key named at campaign creation. The app has no arbiter view: a disputed
+  claim shows as "Frozen — fraud review", and **Joint release** signs `resolve_claim(true)` with that
+  key, standing in for a 2-of-2 brand + creator release the program does not have yet. Rejecting a
+  claim (`resolve_claim(false)`) is still in the program but no longer reachable from the app.
 - Evidence is a SHA-256 hash on the claim plus the text in a memo; the app checks they match, but
   nothing judges whether the evidence is true.
 - The creator's signature on a deal is recorded on-chain but not required by the program: the app

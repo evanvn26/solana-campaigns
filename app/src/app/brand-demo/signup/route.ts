@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  * The fake brand's own backend. A real brand would run this on its own servers.
  *
  * When someone signs up, it creates the account (here: nothing is stored, and the email
- * address is discarded), then reports the conversion to Unchased server-to-server with
+ * address is discarded), then reports the conversion to Solana Campaigns server-to-server with
  * its postback secret and its own id for the signup. The visitor's browser never sees the
  * secret and cannot report a conversion itself.
  */

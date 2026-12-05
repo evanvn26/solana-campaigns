@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { formatMoney, maxPayout, parseInteger, parseUnits } from "@/lib/unchased/format";
 import type { TermInput } from "@/lib/unchased/types";
 
+import { Track } from "./Diagrams";
 import { Button, Field, Icon, Money, Panel, inputClass } from "./ui";
 
 type TermType = TermInput["type"];
@@ -131,13 +132,8 @@ export function DealForm({
 
   return (
     <div>
-      <header className="flex items-start justify-between gap-6">
-        <div>
-          <h1 className="text-2xl font-medium leading-8">New deal</h1>
-          <p className="mt-1 max-w-xl text-sub">
-            Write the terms as agreed. The most they can pay out is locked in escrow when the creator signs.
-          </p>
-        </div>
+      <header className="flex items-center justify-between gap-6">
+        <h1 className="text-2xl font-medium leading-8">New deal</h1>
         <Button variant="quiet" onClick={onCancel}>
           Cancel
         </Button>
@@ -146,7 +142,7 @@ export function DealForm({
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="space-y-6">
           <Panel title="Deal">
-            <Field label="Deal name" hint="Shown to the creator and recorded with the signing transaction">
+            <Field label="Deal name">
               <input className={inputClass} value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
             </Field>
           </Panel>
@@ -187,7 +183,7 @@ export function DealForm({
 
                   <div className="mt-3 grid grid-cols-3 gap-3">
                     {term.type === "gatedFlat" && (
-                      <Field label={`Amount, ${symbol}`} hint="Paid when the creator reports the condition met">
+                      <Field label={`Amount, ${symbol}`}>
                         <input className={inputClass} inputMode="decimal" value={term.amount} onChange={(e) => update(index, { amount: e.target.value })} />
                       </Field>
                     )}
@@ -233,10 +229,10 @@ export function DealForm({
 
           <Panel title="Timing">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Challenge window, seconds" hint="How long the brand has to dispute each claim">
+              <Field label="Challenge window, seconds">
                 <input className={inputClass} inputMode="numeric" value={windowSecs} onChange={(e) => setWindowSecs(e.target.value)} />
               </Field>
-              <Field label="Claims close, minutes after signing" hint="After this the brand can close the deal">
+              <Field label="Claims close, minutes after signing">
                 <input className={inputClass} inputMode="decimal" value={deadlineMins} onChange={(e) => setDeadlineMins(e.target.value)} />
               </Field>
             </div>
@@ -251,6 +247,18 @@ export function DealForm({
             </div>
             <div className="mt-2 text-[13px] text-muted">The most these terms can pay</div>
 
+            <div className="mt-5 border-t border-line pt-5">
+              <Track
+                stacked
+                steps={[
+                  { label: "Creator signs", state: "todo", mark: 1 },
+                  { label: "Escrow locks", state: "todo", mark: 2 },
+                  { label: "Claims pay", state: "todo", mark: 3 },
+                  { label: "Rest returns", state: "todo", mark: 4 },
+                ]}
+              />
+            </div>
+
             {balance !== null && parsed.total !== null && (
               <dl className="mt-5 space-y-1 border-t border-line pt-4 text-[13px]">
                 <div className="flex justify-between gap-4">
@@ -264,20 +272,12 @@ export function DealForm({
               </dl>
             )}
 
-            <ol className="mt-5 list-decimal space-y-2 border-t border-line pl-4 pt-4 text-[13px] text-sub marker:text-muted">
-              <li>The creator reviews these terms and signs</li>
-              <li>In that same transaction the escrow amount leaves the brand wallet</li>
-              <li>Whatever is never claimed returns when the brand closes the deal</li>
-            </ol>
-
             <Button variant="primary" className="mt-5 w-full" busy={busy} disabled={!!formError} onClick={submit}>
               Send to creator to sign
             </Button>
             {formError && <p className="mt-3 text-[13px] text-danger">{formError}</p>}
             {!formError && short && (
-              <p className="mt-3 text-[13px] text-warn">
-                The brand wallet holds less than this escrow. You can still send it, and signing will fail
-              </p>
+              <p className="mt-3 text-[13px] text-warn">The brand wallet holds less than this. Signing will be refused</p>
             )}
           </Panel>
         </aside>

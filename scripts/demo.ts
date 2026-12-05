@@ -112,7 +112,7 @@ async function main(): Promise<void> {
   const evidence = (text: string) => createHash("sha256").update(text).digest();
 
   // ---------------------------------------------------------------------------
-  console.log(`Unchased demo on ${config.cluster}`);
+  console.log(`Solana Campaigns demo on ${config.cluster}`);
   console.log(`  program  ${explorerAddress(programId.toBase58(), config.cluster)}`);
   console.log(`  brand    ${brand.publicKey.toBase58()}`);
   console.log(`  creator  ${creator.publicKey.toBase58()}`);

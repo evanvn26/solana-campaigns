@@ -115,15 +115,15 @@ export function termName(term: { kind: TermKindView; name?: string }): string {
   return term.name || termTitle(term.kind);
 }
 
-/** The payout rule as a sentence without amounts repeated elsewhere in the row: "at 100,000 views". */
+/** The payout rule in a few words. The term's maximum is shown beside it, so it is not repeated here. */
 export function termRule(kind: TermKindView, decimals: number, unit?: string): string {
   switch (kind.type) {
     case "gatedFlat":
-      return "Paid once, when the condition is met";
+      return "Once, on condition";
     case "thresholdBonus":
-      return `Paid once, at ${formatCount(kind.threshold)} ${unit || "units"}`;
+      return `Once, at ${formatCount(kind.threshold)} ${unit || "units"}`;
     case "perUnit":
-      return `${formatMoney(kind.rate, decimals)} per ${singular(unit) || "unit"}, up to the cap`;
+      return `${formatMoney(kind.rate, decimals)} per ${singular(unit) || "unit"}`;
   }
 }
 

@@ -49,7 +49,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /**
- * Tracked links for a deal's per-unit terms. Clicks are counted by Unchased, conversions are
+ * Tracked links for a deal's per-unit terms. Clicks are counted by Solana Campaigns, conversions are
  * reported by the brand's server, and claims are filed from those numbers, so the creator
  * never types one in. Renders nothing when the deal has no per-unit term.
  */
@@ -178,7 +178,7 @@ function TermBlock({
       <div>
         <div className="text-sm font-medium">{termName(term)}</div>
         <p className="mt-1 text-[13px] text-sub">
-          Share one link. Unchased counts the clicks, the brand reports each of the {unit} from its own server, and the
+          Share one link. Solana Campaigns counts the clicks, the brand reports each of the {unit} from its own server, and the
           claim files itself.
         </p>
         <div className="mt-3">
@@ -219,7 +219,7 @@ function TermBlock({
 
       <dl className="mt-4 grid grid-cols-2 gap-4">
         <div>
-          <dt className="text-xs text-muted">Clicks, counted by Unchased</dt>
+          <dt className="text-xs text-muted">Clicks, counted by Solana Campaigns</dt>
           <dd className="text-2xl font-medium leading-8">{link.clicks.toLocaleString()}</dd>
         </div>
         <div>

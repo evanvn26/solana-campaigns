@@ -1,6 +1,11 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+"use client";
+
+import { createContext, useContext, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 import { explorerAddress, formatMoney, shortKey } from "@/lib/unchased/format";
+
+/** True inside the backend-free demo: there is no chain, so nothing links out to an explorer. */
+export const DemoContext = createContext(false);
 
 // --- Icons: one set, one size, one stroke ----------------------------------------------
 
@@ -146,6 +151,7 @@ export function Money({ value, decimals, symbol }: { value: string | bigint; dec
 }
 
 export function ExplorerLink({ href, children }: { href: string; children: ReactNode }) {
+  if (useContext(DemoContext)) return null;
   return (
     <a
       href={href}
@@ -160,6 +166,7 @@ export function ExplorerLink({ href, children }: { href: string; children: React
 }
 
 export function AddressLink({ value, cluster, chars = 4 }: { value: string; cluster: string; chars?: number }) {
+  if (useContext(DemoContext)) return <span className="font-mono text-xs text-sub">{shortKey(value, chars)}</span>;
   return (
     <a
       href={explorerAddress(value, cluster)}

@@ -9,7 +9,7 @@ const sans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], 
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Unchased: escrowed creator payouts",
+  title: "Solana Campaigns: escrowed creator payouts",
   description: "Performance-based creator sponsorship payouts, escrowed on Solana devnet.",
 };
 

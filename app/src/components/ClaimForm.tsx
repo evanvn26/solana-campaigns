@@ -72,9 +72,9 @@ export function ClaimForm({
   const warning = inputError
     ? null
     : estimate?.reason
-      ? `${estimate.reason}. You can still send it and the program will refuse it`
+      ? `${estimate.reason}. Sending it will be refused`
       : term.hasPending
-        ? "This term already has an open claim. You can still send this one and the program will refuse it"
+        ? "This term has an open claim. Sending another will be refused"
         : null;
 
   const submit = () => {
@@ -107,7 +107,6 @@ export function ClaimForm({
           ) : (
             <Field
               label={term.kind.type === "perUnit" ? `Total ${unit} so far` : `${unit[0].toUpperCase()}${unit.slice(1)} reached`}
-              hint={term.kind.type === "perUnit" ? "The running total, not only the new ones" : undefined}
             >
               <input className={inputClass} inputMode="numeric" value={value} placeholder="0" onChange={(e) => setValue(e.target.value)} />
             </Field>
@@ -117,12 +116,12 @@ export function ClaimForm({
           </Field>
         </div>
 
-        <Field label="Evidence" hint="A link or a short note. Published with the claim so the brand can check it before the window closes">
+        <Field label="Evidence, shown to the brand">
           <textarea
-            className={`${inputBase} block h-20 resize-none py-2`}
+            className={`${inputBase} block h-16 resize-none py-2`}
             value={evidence}
             maxLength={MAX_EVIDENCE_CHARS}
-            placeholder="https://"
+            placeholder="Link or short note"
             onChange={(e) => setEvidence(e.target.value)}
           />
         </Field>

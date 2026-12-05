@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 
 /**
  * A stand-in for the brand's own website. It is deliberately styled as a different product
- * from the Unchased dashboard: in a real deal this page lives on the brand's domain, and the
- * only thing it shares with Unchased is one server-to-server postback.
+ * from the Solana Campaigns dashboard: in a real deal this page lives on the brand's domain, and the
+ * only thing it shares with Solana Campaigns is one server-to-server postback.
  */
 export default async function BrandDemoPage({ searchParams }: { searchParams: Promise<{ ref?: string | string[] }> }) {
   const { ref } = await searchParams;
@@ -26,7 +26,7 @@ export default async function BrandDemoPage({ searchParams }: { searchParams: Pr
           Acme Notes
         </div>
         <span className="rounded-full border border-[#241a05]/20 px-3 py-1 text-xs" style={{ fontFamily: "system-ui, sans-serif" }}>
-          Demo brand site, not part of Unchased
+          Demo brand site, not part of Solana Campaigns
         </span>
       </header>
 

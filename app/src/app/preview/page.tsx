@@ -1,6 +1,6 @@
-import { Dashboard } from "@/components/Dashboard";
+import { redirect } from "next/navigation";
 
-/** The interface filled with sample data, for reviewing the design without a deployed program. */
+/** The static sample became the interactive demo. */
 export default function PreviewPage() {
-  return <Dashboard sample />;
+  redirect("/demo");
 }

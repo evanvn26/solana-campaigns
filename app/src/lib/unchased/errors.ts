@@ -140,7 +140,7 @@ export function describeFailure(logs: readonly string[] | null | undefined, err?
   // 4. Errors raised before any program ran.
   const text = typeof err === "string" ? err : err ? safeStringify(err) : "";
   if (/ProgramAccountNotFound/.test(text) || /program that does not exist/i.test(joined)) {
-    return { message: "The Unchased program is not deployed at the configured PROGRAM_ID on this cluster." };
+    return { message: "The program is not deployed at the configured PROGRAM_ID on this cluster." };
   }
   if (/AccountNotFound/.test(text)) {
     return { message: "The signing wallet has no SOL on this cluster — fund it first (see BUILD.md)." };

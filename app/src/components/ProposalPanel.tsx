@@ -4,7 +4,11 @@ import { formatDuration, formatMoney, maxPayout, termMax, termName, termRule } f
 import type { ProposalView, RoleName } from "@/lib/unchased/types";
 
 import type { TokenInfo } from "./DealView";
+import { MoneyFlow, Track } from "./Diagrams";
 import { Button, Panel, Tag } from "./ui";
+
+// One shade per term (a deal has at most four), darkest first.
+const TERM_COLORS = ["bg-escrow", "bg-escrow-soft", "bg-muted", "bg-unearned"];
 
 /** A deal that has been proposed and not signed: nothing is on-chain and no money has moved. */
 export function ProposalPanel({
@@ -35,43 +39,59 @@ export function ProposalPanel({
   const declined = proposal.status === "declined";
   const canSign = !declined && (role === "creator" || failureLab);
   const short = brandTokens !== null && total > BigInt(brandTokens);
+  const names = proposal.terms.map((kind, index) => termName({ kind, name: proposal.termNames[index] }));
 
   return (
-    <div>
-      <header>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center gap-3">
         <h1 className="truncate text-2xl font-medium leading-8">{proposal.title}</h1>
-        <div className="mt-2">
-          <Tag tone={declined ? "red" : "amber"}>{declined ? "Declined by the creator" : "Awaiting the creator's signature"}</Tag>
-        </div>
+        <Tag tone={declined ? "red" : "amber"}>{declined ? "Declined" : "Awaiting signature"}</Tag>
       </header>
 
-      <section className="mt-6 rounded-2xl border border-line bg-surface">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-6 py-6">
-          <div>
-            <div className="text-[13px] text-sub">To be locked in escrow at signing</div>
-            <div className="mt-2 text-[44px] font-medium leading-none tracking-[-0.02em]">
-              {formatMoney(total, token.decimals)}
-              <span className="ml-2 text-base font-normal tracking-normal text-muted">{token.symbol}</span>
-            </div>
-            <div className="mt-3 text-[13px] text-muted">The most these terms can pay. Nothing has moved yet</div>
+      <section className="rounded-2xl border border-line bg-surface">
+        <div className="p-6">
+          <MoneyFlow
+            decimals={token.decimals}
+            symbol={token.symbol}
+            heldLabel="Locks in escrow at signing"
+            held={total}
+            slices={proposal.terms.map((kind, index) => ({
+              key: String(index),
+              label: names[index],
+              amount: termMax(kind),
+              color: TERM_COLORS[index % TERM_COLORS.length],
+            }))}
+            funded={total}
+            fundedLabel="at signing"
+            paid={null}
+            paidLabel="as claims clear"
+            back={null}
+            backLabel="unclaimed returns"
+          />
+        </div>
+
+        <div className="border-t border-line px-6 py-4">
+          <div className="max-w-2xl overflow-x-auto">
+            <Track
+              steps={[
+                { label: "Proposed", state: "done" },
+                { label: declined ? "Declined" : "Creator signs", state: declined ? "bad" : "current", fill: 0 },
+                { label: `Claims open ${formatDuration(proposal.deadlineInSecs)}`, state: "todo" },
+                { label: "Close and refund", state: "todo" },
+              ]}
+            />
           </div>
-          <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[13px]">
-            <dt className="text-muted">New claims</dt>
-            <dd className="text-right text-sub">close {formatDuration(proposal.deadlineInSecs)} after signing</dd>
-            <dt className="text-muted">Challenge window</dt>
-            <dd className="text-right text-sub">{formatDuration(proposal.challengeWindowSecs)} per claim</dd>
-          </dl>
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line px-6 py-3">
-          <div className="flex min-h-9 items-center text-sm text-sub">
-            {declined
-              ? "The creator declined these terms. Remove this proposal and send a new one"
-              : canSign
-                ? "Signing accepts these terms and moves the escrow out of the brand wallet in one transaction"
-                : role === "brand"
-                  ? "Waiting for the creator. Nothing leaves the brand wallet until they sign"
-                  : "Waiting for the creator to sign"}
+          <div className={`flex min-h-9 items-center text-sm ${short && !declined ? "text-warn" : "text-sub"}`}>
+            {short && !declined
+              ? `The brand wallet holds ${formatMoney(brandTokens ?? "0", token.decimals)}. Signing will be refused`
+              : declined
+                ? "The creator declined these terms"
+                : canSign
+                  ? `Signing locks ${formatMoney(total, token.decimals)} from the brand wallet`
+                  : "Waiting for the creator"}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(role === "brand" || failureLab || declined) && (
@@ -93,30 +113,23 @@ export function ProposalPanel({
         </footer>
       </section>
 
-      {short && !declined && (
-        <p className="mt-3 text-[13px] text-warn">
-          The brand wallet holds {formatMoney(brandTokens ?? "0", token.decimals)} {token.symbol}, less than this escrow. Signing will be refused
-        </p>
-      )}
-
-      <div className="mt-6">
-        <Panel title="Terms" aside={`Amounts in ${token.symbol}`} flush>
-          <ul className="divide-y divide-line">
-            {proposal.terms.map((kind, index) => (
-              <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 px-5 py-4">
-                <div className="min-w-0">
-                  <div className="font-medium">{termName({ kind, name: proposal.termNames[index] })}</div>
-                  <div className="mt-0.5 text-[13px] text-sub">{termRule(kind, token.decimals, proposal.termUnits[index])}</div>
-                </div>
-                <div className="text-right">
-                  <div className="font-medium">{formatMoney(termMax(kind), token.decimals)}</div>
-                  <div className="text-xs text-muted">at most</div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
+      <Panel title="Terms" aside={`${formatDuration(proposal.challengeWindowSecs)} challenge window`} flush>
+        <ul className="divide-y divide-line">
+          {proposal.terms.map((kind, index) => (
+            <li key={index} className="grid grid-cols-[8px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 py-3">
+              <span className={`h-2 w-2 rounded-sm ${TERM_COLORS[index % TERM_COLORS.length]}`} aria-hidden />
+              <div className="min-w-0">
+                <span className="font-medium">{names[index]}</span>
+                <span className="ml-3 text-[13px] text-sub">{termRule(kind, token.decimals, proposal.termUnits[index])}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-muted">up to </span>
+                <span className="font-medium">{formatMoney(termMax(kind), token.decimals)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </div>
   );
 }
