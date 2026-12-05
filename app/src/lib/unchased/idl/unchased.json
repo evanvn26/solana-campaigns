@@ -1,0 +1,236 @@
+{
+  "address": "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS",
+  "metadata": {
+    "name": "unchased",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Escrowed, performance-based creator sponsorship payouts"
+  },
+  "instructions": [
+    {
+      "name": "create_campaign",
+      "discriminator": [111, 131, 187, 98, 160, 193, 114, 244],
+      "accounts": [
+        { "name": "brand", "writable": true, "signer": true },
+        { "name": "creator" },
+        { "name": "arbiter" },
+        { "name": "mint" },
+        { "name": "campaign", "writable": true },
+        { "name": "vault", "writable": true },
+        { "name": "brand_token", "writable": true },
+        { "name": "token_program" },
+        { "name": "system_program" }
+      ],
+      "args": [
+        { "name": "campaign_id", "type": "u64" },
+        { "name": "terms", "type": { "vec": { "defined": { "name": "TermKind" } } } },
+        { "name": "challenge_window_secs", "type": "i64" },
+        { "name": "deadline", "type": "i64" }
+      ]
+    },
+    {
+      "name": "submit_claim",
+      "discriminator": [163, 108, 111, 46, 220, 82, 77, 212],
+      "accounts": [
+        { "name": "creator", "writable": true, "signer": true },
+        { "name": "campaign", "writable": true },
+        { "name": "claim", "writable": true },
+        { "name": "system_program" }
+      ],
+      "args": [
+        { "name": "term_index", "type": "u8" },
+        { "name": "period", "type": "u32" },
+        { "name": "claimed_value", "type": "u64" },
+        { "name": "evidence_hash", "type": { "array": ["u8", 32] } }
+      ]
+    },
+    {
+      "name": "challenge_claim",
+      "discriminator": [231, 213, 62, 171, 50, 56, 168, 63],
+      "accounts": [
+        { "name": "brand", "signer": true },
+        { "name": "campaign" },
+        { "name": "claim", "writable": true }
+      ],
+      "args": []
+    },
+    {
+      "name": "resolve_claim",
+      "discriminator": [63, 99, 216, 44, 183, 52, 190, 140],
+      "accounts": [
+        { "name": "arbiter", "writable": true, "signer": true },
+        { "name": "campaign", "writable": true },
+        { "name": "claim", "writable": true },
+        { "name": "vault", "writable": true },
+        { "name": "mint" },
+        { "name": "creator" },
+        { "name": "creator_token", "writable": true },
+        { "name": "token_program" },
+        { "name": "associated_token_program" },
+        { "name": "system_program" }
+      ],
+      "args": [{ "name": "approve", "type": "bool" }]
+    },
+    {
+      "name": "finalize_claim",
+      "discriminator": [86, 162, 202, 241, 136, 125, 52, 149],
+      "accounts": [
+        { "name": "payer", "writable": true, "signer": true },
+        { "name": "campaign", "writable": true },
+        { "name": "claim", "writable": true },
+        { "name": "vault", "writable": true },
+        { "name": "mint" },
+        { "name": "creator" },
+        { "name": "creator_token", "writable": true },
+        { "name": "token_program" },
+        { "name": "associated_token_program" },
+        { "name": "system_program" }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_campaign",
+      "discriminator": [65, 49, 110, 7, 63, 238, 206, 77],
+      "accounts": [
+        { "name": "brand", "writable": true, "signer": true },
+        { "name": "campaign", "writable": true },
+        { "name": "vault", "writable": true },
+        { "name": "mint" },
+        { "name": "brand_token", "writable": true },
+        { "name": "token_program" },
+        { "name": "associated_token_program" },
+        { "name": "system_program" }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    { "name": "Campaign", "discriminator": [50, 40, 49, 11, 157, 220, 229, 192] },
+    { "name": "Claim", "discriminator": [155, 70, 22, 176, 123, 215, 246, 102] }
+  ],
+  "errors": [
+    { "code": 6000, "name": "InvalidTermCount", "msg": "A campaign needs between 1 and 4 terms" },
+    { "code": 6001, "name": "InvalidTerm", "msg": "Term amounts, thresholds, rates and caps must be greater than zero" },
+    { "code": 6002, "name": "InvalidChallengeWindow", "msg": "Challenge window must be between 1 second and 30 days" },
+    { "code": 6003, "name": "DeadlineInPast", "msg": "Deadline must be in the future" },
+    { "code": 6004, "name": "ArbiterNotNeutral", "msg": "The arbiter must be different from the brand and the creator" },
+    { "code": 6005, "name": "InsufficientBrandFunds", "msg": "Brand token balance is too low to escrow the maximum payout" },
+    { "code": 6006, "name": "MathOverflow", "msg": "Arithmetic overflow" },
+    { "code": 6007, "name": "NotBrand", "msg": "Only the campaign's brand can do this" },
+    { "code": 6008, "name": "NotCreator", "msg": "Only the campaign's creator can do this" },
+    { "code": 6009, "name": "NotArbiter", "msg": "Only the campaign's arbiter can do this" },
+    { "code": 6010, "name": "CampaignClosed", "msg": "Campaign is closed" },
+    { "code": 6011, "name": "DeadlinePassed", "msg": "Campaign deadline has passed" },
+    { "code": 6012, "name": "InvalidTermIndex", "msg": "No term at that index" },
+    { "code": 6013, "name": "ClaimAlreadyExists", "msg": "A claim already exists for this term and period" },
+    { "code": 6014, "name": "TermHasPendingClaim", "msg": "This term already has an unresolved claim" },
+    { "code": 6015, "name": "ConditionNotMet", "msg": "Claimed value does not meet the term's condition" },
+    { "code": 6016, "name": "TermAlreadyPaid", "msg": "This term has already been paid" },
+    { "code": 6017, "name": "NothingToPay", "msg": "Nothing new to pay for this claimed value" },
+    { "code": 6018, "name": "ClaimNotPending", "msg": "Claim is not pending" },
+    { "code": 6019, "name": "ClaimNotChallenged", "msg": "Claim is not challenged" },
+    { "code": 6020, "name": "ChallengeWindowClosed", "msg": "Challenge window has closed" },
+    { "code": 6021, "name": "ChallengeWindowOpen", "msg": "Challenge window is still open" },
+    { "code": 6022, "name": "DeadlineNotReached", "msg": "Campaign deadline has not been reached" },
+    { "code": 6023, "name": "PendingClaimsExist", "msg": "Campaign still has unresolved claims" },
+    { "code": 6024, "name": "TermOverpaid", "msg": "Payout would exceed the term's maximum" },
+    { "code": 6025, "name": "VaultInvariantViolated", "msg": "Vault balance does not cover the campaign's outstanding obligations" },
+    { "code": 6026, "name": "AccountMismatch", "msg": "An account does not belong to this campaign" }
+  ],
+  "types": [
+    {
+      "name": "Campaign",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "brand", "type": "pubkey" },
+          { "name": "creator", "type": "pubkey" },
+          { "name": "arbiter", "type": "pubkey" },
+          { "name": "mint", "type": "pubkey" },
+          { "name": "vault", "type": "pubkey" },
+          { "name": "campaign_id", "type": "u64" },
+          { "name": "challenge_window_secs", "type": "i64" },
+          { "name": "deadline", "type": "i64" },
+          { "name": "total_funded", "type": "u64" },
+          { "name": "total_paid", "type": "u64" },
+          { "name": "total_refunded", "type": "u64" },
+          { "name": "status", "type": { "defined": { "name": "CampaignStatus" } } },
+          { "name": "bump", "type": "u8" },
+          { "name": "vault_bump", "type": "u8" },
+          { "name": "terms", "type": { "vec": { "defined": { "name": "Term" } } } }
+        ]
+      }
+    },
+    {
+      "name": "CampaignStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [{ "name": "Active" }, { "name": "Closed" }]
+      }
+    },
+    {
+      "name": "Claim",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "campaign", "type": "pubkey" },
+          { "name": "term_index", "type": "u8" },
+          { "name": "period", "type": "u32" },
+          { "name": "claimed_value", "type": "u64" },
+          { "name": "payout", "type": "u64" },
+          { "name": "evidence_hash", "type": { "array": ["u8", 32] } },
+          { "name": "submitted_at", "type": "i64" },
+          { "name": "resolved_at", "type": "i64" },
+          { "name": "status", "type": { "defined": { "name": "ClaimStatus" } } },
+          { "name": "bump", "type": "u8" }
+        ]
+      }
+    },
+    {
+      "name": "ClaimStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          { "name": "Pending" },
+          { "name": "Challenged" },
+          { "name": "Paid" },
+          { "name": "Rejected" }
+        ]
+      }
+    },
+    {
+      "name": "Term",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "kind", "type": { "defined": { "name": "TermKind" } } },
+          { "name": "paid", "type": "u64" },
+          { "name": "has_pending", "type": "bool" }
+        ]
+      }
+    },
+    {
+      "name": "TermKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          { "name": "GatedFlat", "fields": [{ "name": "amount", "type": "u64" }] },
+          {
+            "name": "ThresholdBonus",
+            "fields": [
+              { "name": "threshold", "type": "u64" },
+              { "name": "amount", "type": "u64" }
+            ]
+          },
+          {
+            "name": "PerUnit",
+            "fields": [
+              { "name": "rate", "type": "u64" },
+              { "name": "cap", "type": "u64" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
